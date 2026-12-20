@@ -174,8 +174,8 @@ resets the database to an earlier migration to check the move to records, then m
    - **Host** `smtp.gmail.com`, **Port** `465`, **Username** the Gmail address, **Password** an app
      password (Google Account → Security → 2-Step Verification → App passwords; it needs 2-Step
      Verification turned on).
-   - Save, then in **Authentication → Rate Limits** raise **Rate limit for sending emails** to about
-     suit you (Supabase starts custom SMTP at 30 an hour, which is plenty for a family recipe book).
+   - Save. Supabase then allows 30 emails an hour (**Authentication → Rate Limits**), which is plenty
+     for a family recipe book.
    - Test it: open the app, enter your own email and check the code arrives within a few seconds.
 4. In Supabase, **Authentication → Emails**: paste `supabase/email-templates/magic-link.html` into the
    **Magic Link** template and `confirm-signup.html` into **Confirm signup** (first sign-in uses that
