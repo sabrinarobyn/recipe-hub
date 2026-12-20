@@ -6,7 +6,6 @@ import { qty, shortDate } from "../lib/format";
 import { useApp, usePantry } from "../lib/store";
 import type { Product } from "../types";
 import { ConfirmButton, Icon, NumberField } from "./ui";
-import { Sticker } from "./Brand";
 
 /** The Member's private Pantry: what's left of each Product, worked out from their pantry history. */
 export function PantryView({ open }: { open: Open }) {
@@ -41,12 +40,10 @@ export function PantryView({ open }: { open: Open }) {
   };
 
   return (
-    <section className="view">
-      <div className="view-head">
-        <div>
-          <h1>Pantry</h1>
-          <p className="hint">What you have at home. Ticking Got on the Shopping List puts things in. Only you see your Pantry.</p>
-        </div>
+    <section className="view pn">
+      <div className="pn-head">
+        <h1>Pantry</h1>
+        <p>What you have at home. Ticking an item on the Shopping list puts it in. Only you see your Pantry.</p>
       </div>
 
       <form
@@ -78,18 +75,17 @@ export function PantryView({ open }: { open: Open }) {
       </form>
 
       {sections.length === 0 ? (
-        <div className="empty">
-          <Sticker name="tomato" size={64} />
-          <p>Your Pantry is empty. Tick items Got on your Shopping List, or add a Product by hand.</p>
-          <button className="btn btn-primary" onClick={() => open.goTo("list")}>
-            Go to shopping list
+        <div className="sh-empty">
+          <p>Your Pantry is empty. Tick items on your Shopping list, or add a Product by hand.</p>
+          <button className="cb-pill on" onClick={() => open.goTo("list")}>
+            Go to the list
           </button>
         </div>
       ) : (
-        <div className="list-body">
-          {sections.map(([section, rows]) => (
-            <div key={section} className="list-section">
-              <h2 className="section-title">{section}</h2>
+        <div className="cb-stack">
+          {sections.map(([section, rows], i) => (
+            <div key={section} className="pn-aisle" style={{ background: PANTRY_COLOURS[i % PANTRY_COLOURS.length] }}>
+              <h2>{section}</h2>
               <ul className="items">
                 {rows.map(({ item, product }) => (
                   <PantryRow key={item.productKey} item={item} product={product} />
@@ -102,6 +98,9 @@ export function PantryView({ open }: { open: Open }) {
     </section>
   );
 }
+
+/** Aisles take the block colours in turn, so neighbouring blocks never match. */
+const PANTRY_COLOURS = ["var(--sand)", "var(--sky)", "var(--lime)", "var(--pink)"];
 
 function PantryRow({ item, product }: { item: PantryItem; product: Product }) {
   const { actions } = useApp();

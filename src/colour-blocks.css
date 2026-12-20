@@ -1625,3 +1625,86 @@ h3,
   font-family: var(--font-display);
   font-weight: 600;
 }
+
+/* ---------- shopping: List | Pantry ---------- */
+.shop-switch {
+  max-width: 720px;
+  margin: 0 auto 14px;
+  display: flex;
+  gap: 8px;
+}
+.shop-switch .cb-pill {
+  min-width: 96px;
+}
+.pn {
+  max-width: 720px;
+  margin: 0 auto;
+  gap: 12px;
+}
+.pn-head {
+  padding: 0 6px;
+}
+.pn-head h1 {
+  font-size: clamp(34px, 10vw, 42px);
+  color: var(--navy);
+}
+.pn-head p {
+  margin: 6px 0 0;
+  color: var(--navy-muted);
+}
+.pn .pantry-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px;
+  border-radius: var(--radius-block);
+  background: var(--neutral);
+}
+.pn .pantry-add .input {
+  flex: 1 1 200px;
+  min-height: var(--tap);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--navy);
+}
+.pn .pantry-add .input-price {
+  flex: 0 1 140px;
+}
+.pn .pantry-add .btn {
+  min-height: var(--tap);
+  background: var(--navy) !important;
+  color: var(--white);
+}
+.pn-aisle {
+  padding: 20px 16px 12px;
+  border-radius: var(--radius-block);
+  color: var(--navy);
+}
+.pn-aisle h2 {
+  padding: 0 4px;
+  font: 600 22px/1.1 var(--font-display);
+  color: var(--navy);
+}
+.pn-aisle .items {
+  margin-top: 8px;
+}
+.pn-aisle .item {
+  background: transparent;
+  border-color: rgb(34 48 94 / 0.18);
+}
+.pn-aisle .item-sub {
+  color: var(--navy);
+}
+.pn-aisle .input-price {
+  min-height: var(--tap);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--navy);
+}
+.pn-aisle .icon-btn {
+  width: var(--tap);
+  height: var(--tap);
+  color: var(--navy);
+}
