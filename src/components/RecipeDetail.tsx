@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import type { Open } from "../App";
 import { lineCost, offerFor, STORE_NAMES, summarizeRecipe } from "../lib/costing";
 import { qty, rand, slugify, uid } from "../lib/format";
@@ -5,10 +6,11 @@ import { editState, seedRecipeIds, useApp, useNutrition, useSummaries } from "..
 import { productMacros } from "../lib/nutrition";
 import { NutritionPanel } from "./Nutrition";
 import type { IngredientLine } from "../types";
-import { ConfirmButton, Icon, Modal } from "./ui";
-import { PhotoField, photoError } from "./Photo";
+import { BatchStepper, ConfirmButton, Icon, Modal } from "./ui";
+import { PhotoField, photoError, Thumb } from "./Photo";
 import { MemberChip } from "./Profiles";
-import { ReviewsSection } from "./Reviews";
+import { formatStars, ReviewsSection, useReviews } from "./Reviews";
+import { kcal } from "./Nutrition";
 
 export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; onClose: () => void }) {
   const { catalog, data, actions, photos, canEditBook, canEditRecipe, canSetMainPhoto, authorOf, account } = useApp();
@@ -16,6 +18,8 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
   const author = authorOf(id);
   const summaries = useSummaries();
   const nutrition = useNutrition();
+  const reviews = useReviews();
+  const [scale, setScale] = useState(1);
   const recipe = catalog.recipes.get(id);
   if (!recipe) return null;
   const s = summaries.get(id)!;
@@ -38,30 +42,36 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
     open.recipe(newId);
   };
 
+  const headingId = `recipe-title-${id}`;
+  const scaled = (v: number) => v * scale;
+  const reviewSummary = reviews.enabled ? reviews.summaries.get(id) : undefined;
+
   return (
     <Modal
       wide
+      className="modal-recipe"
+      labelledBy={headingId}
       title={recipe.name}
       onClose={onClose}
       footer={
         <>
           {canEdit && (
-          <div className="foot-left">
-            {state === "edited" && canEditBook && (
-              <ConfirmButton onConfirm={() => (actions.resetRecipe(id), open.notify("Restored the original recipe"))}>
-                Undo my changes
+            <div className="foot-left">
+              {state === "edited" && canEditBook && (
+                <ConfirmButton onConfirm={() => (actions.resetRecipe(id), open.notify("Restored the original recipe"))}>
+                  Undo my changes
+                </ConfirmButton>
+              )}
+              <ConfirmButton
+                onConfirm={() => {
+                  actions.deleteRecipe(id);
+                  onClose();
+                  open.notify(`Deleted ${recipe.name}`);
+                }}
+              >
+                <Icon name="trash" /> Delete
               </ConfirmButton>
-            )}
-            <ConfirmButton
-              onConfirm={() => {
-                actions.deleteRecipe(id);
-                onClose();
-                open.notify(`Deleted ${recipe.name}`);
-              }}
-            >
-              <Icon name="trash" /> Delete
-            </ConfirmButton>
-          </div>
+            </div>
           )}
           {canEdit && (
             <>
@@ -73,199 +83,251 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
               </button>
             </>
           )}
-          <button className="btn btn-primary" onClick={() => open.addToPlan(id)}>
-            <Icon name="plus" /> Add to plan
+          <button className="rc-add" onClick={() => open.addToPlan(id, undefined, scale)}>
+            Add to week
           </button>
         </>
       }
     >
-      <PhotoField
-        recipe={recipe}
-        readOnly={!canSetMainPhoto(id)}
-        url={photos[id]}
-        notify={open.notify}
-        onChange={async (url) => {
-          try {
-            await actions.setPhoto(id, url);
-            open.notify(url ? "Photo saved" : "Photo removed");
-          } catch (e) {
-            open.notify(photoError(e));
-          }
-        }}
-      />
-      <div className="detail-meta">
-        <span className="eyebrow">{recipe.category}</span>
-        {recipe.yield && <span className="pill">{recipe.yield}</span>}
-        {account ? (
-          <span className="recipe-author">
-            {author ? (
-              <>
-                <span className="hint">Added by</span> <MemberChip userId={author} />
-              </>
-            ) : (
-              <span className="hint">From the original collection</span>
-            )}
-          </span>
-        ) : (
-          state && <span className={`badge badge-${state}`}>{state === "new" ? "Your recipe" : "Edited by you"}</span>
-        )}
-        {recipe.link && (
-          <a className="ext-link" href={recipe.link} target="_blank" rel="noreferrer">
-            <Icon name="link" size={15} /> Original post
-          </a>
-        )}
+      <div className="rc-hero">
+        <button className="rc-back" onClick={onClose} aria-label="Close">
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+            <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        <h2 className="rc-title" id={headingId}>
+          {recipe.name}
+        </h2>
+        <p className="rc-kicker">
+          {recipe.category}
+          {recipe.yield ? ` · ${recipe.yield}` : ""}
+        </p>
+        <span className="rc-dish" aria-hidden="true">
+          <Thumb recipe={recipe} />
+        </span>
       </div>
-      {recipe.notes && <p className="detail-notes">{recipe.notes}</p>}
 
-      <div className="detail-costs">
-        <div>
-          <span className="cost-label">Cost per make · {STORE_NAMES[store]}</span>
-          <span className="cost-big num">{rand(s.perMake)}</span>
-          <span className="hint">Only the share of each pack this recipe uses</span>
+      <div className="rc-sheet">
+        <div className="rc-stats">
+          <div className="rc-stat" style={{ background: "var(--sky)" }}>
+            <span>Cost · {STORE_NAMES[store]}</span>
+            <strong>{rand(s.perMake == null ? null : scaled(s.perMake))}</strong>
+          </div>
+          <div className="rc-stat" style={{ background: "var(--lime)" }}>
+            <span>{n.perServing ? "A serving" : "Whole recipe"}</span>
+            <strong>{kcal((n.perServing ?? n.total).kcal)}</strong>
+          </div>
+          {reviewSummary ? (
+            <div className="rc-stat rc-stat-dark" style={{ background: "var(--olive)" }}>
+              <span>Rated</span>
+              <strong>{formatStars(reviewSummary.average)} of 5</strong>
+            </div>
+          ) : (
+            n.servings &&
+            n.servings > 1 && (
+              <div className="rc-stat rc-stat-dark" style={{ background: "var(--olive)" }}>
+                <span>Per serving</span>
+                <strong>{rand(s.perMake == null ? null : s.perMake / n.servings)}</strong>
+              </div>
+            )
+          )}
         </div>
-        <div>
-          <span className="cost-label">Shop from scratch</span>
-          <span className="cost-big num">{rand(s.shop)}</span>
-          <span className="hint">Full packs, if you had none of it at home</span>
+
+        <div className="rc-for">
+          <h3>{n.servings ? `For ${fmtServings(n.servings * scale)}` : `Making ×${fmtServings(scale)}`}</h3>
+          <BatchStepper value={scale} onChange={setScale} />
         </div>
-        {n.servings && n.servings > 1 && (
-          <div>
-            <span className="cost-label">Per serving</span>
-            <span className="cost-big num">{rand(s.perMake == null ? null : s.perMake / n.servings)}</span>
-            <span className="hint">Cost per make ÷ {n.servings} servings</span>
+        {scale !== 1 && (
+          <p className="hint rc-scale-note">
+            Amounts and costs below are for ×{fmtServings(scale)}. <button className="text-link" onClick={() => setScale(1)}>Back to as written</button>
+          </p>
+        )}
+
+        <ul className="rc-ingredients">{recipe.lines.map(renderLine)}</ul>
+        <p className="rc-total">
+          <span>Whole recipe{scale !== 1 ? ` ×${fmtServings(scale)}` : ""}</span>
+          <span className="num">
+            {Math.round(scaled(n.total.kcal))} kcal · {rand(s.perMake == null ? null : scaled(s.perMake))}
+          </span>
+        </p>
+
+        {recipe.notes && (
+          <div className="rc-step" style={{ background: "var(--sky)" }}>
+            <h3>Method</h3>
+            <p>{recipe.notes}</p>
           </div>
         )}
-      </div>
 
-      <div className="store-compare" aria-label="Cost at each store">
-        {(["woolworths", "checkers"] as const).map((st) => {
-          const v = st === "woolworths" ? ww : ck;
-          const other = st === "woolworths" ? ck : ww;
-          const cheaper = v.perMake != null && other.perMake != null && other.perMake - v.perMake >= 0.5;
-          return (
-            <div key={st} className={`${st === store ? "is-current" : ""}${cheaper ? " is-cheaper" : ""}`}>
-              <span className="cost-label">{STORE_NAMES[st]}</span>
-              <span className="num">{rand(v.perMake)}</span>
-              <span className="hint">per make · {rand(v.shop)} from scratch</span>
-              {cheaper && <span className="flag flag-good">Cheaper</span>}
-            </div>
-          );
-        })}
-      </div>
-
-      <NutritionPanel n={n} />
-
-      <div className="table-scroll">
-        <table className="ing-table">
-          <thead>
-            <tr>
-              <th>Ingredient</th>
-              <th>{STORE_NAMES[store]} product</th>
-              <th className="right">Amount</th>
-              <th className="right">kcal</th>
-              <th className="right">Cost</th>
-            </tr>
-          </thead>
-          <tbody>
-            {recipe.lines.map(renderLine)}
-          </tbody>
-          <tfoot>
-            <tr>
-              <td colSpan={3}>Whole recipe</td>
-              <td className="right num">{Math.round(n.total.kcal)}</td>
-              <td className="right num">{rand(s.perMake)}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      <ReviewsSection recipeId={id} notify={open.notify} />
-      {usedBy.length > 0 && (
-        <p className="hint">
-          Used as an ingredient in{" "}
-          {usedBy.map((r, i) => (
-            <span key={r.id}>
-              {i > 0 && ", "}
-              <button className="text-link" onClick={() => open.recipe(r.id)}>
-                {r.name}
-              </button>
+        <div className="rc-meta">
+          {account ? (
+            <span className="recipe-author">
+              {author ? (
+                <>
+                  <span className="hint">Added by</span> <MemberChip userId={author} />
+                </>
+              ) : (
+                <span className="hint">From the original collection</span>
+              )}
             </span>
-          ))}
-          .
-        </p>
-      )}
+          ) : (
+            state && <span className={`badge badge-${state}`}>{state === "new" ? "Your recipe" : "Edited by you"}</span>
+          )}
+          {recipe.link && (
+            <a className="ext-link" href={recipe.link} target="_blank" rel="noreferrer">
+              <Icon name="link" size={15} /> Original post
+            </a>
+          )}
+        </div>
+
+        <div className="rc-costs" aria-label="Cost at each store">
+          {(["woolworths", "checkers"] as const).map((st, i) => {
+            const v = st === "woolworths" ? ww : ck;
+            const other = st === "woolworths" ? ck : ww;
+            const cheaper = v.perMake != null && other.perMake != null && other.perMake - v.perMake >= 0.5;
+            return (
+              <div key={st} className={`rc-store${st === store ? " is-current" : ""}`} style={{ background: i === 0 ? "var(--sand)" : "var(--pink)" }}>
+                <span className="rc-store-name">
+                  {STORE_NAMES[st]}
+                  {st === store && " · your store"}
+                </span>
+                <strong className="num">{rand(v.perMake == null ? null : scaled(v.perMake))}</strong>
+                <span>a make, only the share of each pack used</span>
+                <span className="num">{rand(v.shop == null ? null : scaled(v.shop))} from scratch, in full packs</span>
+                {cheaper && <span className="rc-cheaper">Cheaper</span>}
+              </div>
+            );
+          })}
+        </div>
+
+        <NutritionPanel n={n} />
+
+        {canSetMainPhoto(id) && (
+          <div className="rc-photo">
+            <h3>Photo</h3>
+            <PhotoField
+              recipe={recipe}
+              url={photos[id]}
+              notify={open.notify}
+              onChange={async (url) => {
+                try {
+                  await actions.setPhoto(id, url);
+                  open.notify(url ? "Photo saved" : "Photo removed");
+                } catch (e) {
+                  open.notify(photoError(e));
+                }
+              }}
+            />
+          </div>
+        )}
+
+        <ReviewsSection recipeId={id} notify={open.notify} />
+        {usedBy.length > 0 && (
+          <p className="hint">
+            Used as an ingredient in{" "}
+            {usedBy.map((r, i) => (
+              <span key={r.id}>
+                {i > 0 && ", "}
+                <button className="text-link" onClick={() => open.recipe(r.id)}>
+                  {r.name}
+                </button>
+              </span>
+            ))}
+            .
+          </p>
+        )}
+      </div>
     </Modal>
   );
 
-  function renderLine(line: IngredientLine) {
+  function renderLine(line: IngredientLine, i: number) {
     const cost = lineCost(line, catalog);
     const text = line.text.replace(/ \(part \d+\)$/, "");
     const isPart = text !== line.text;
+    const tile = TILES[i % TILES.length];
+    // The tile shows the first letter of what's bought (or the ingredient's first word), not its amount.
+    const tileName =
+      (line.kind === "product" && line.productKey && catalog.products.get(line.productKey)?.name) ||
+      (line.kind === "recipe" && line.recipeId && catalog.recipes.get(line.recipeId)?.name) ||
+      text;
+    const letter = (tileName.match(/[A-Za-zÀ-ÿ]/)?.[0] ?? "•").toUpperCase();
+    const row = (name: ReactNode, detail: ReactNode, amount: ReactNode, numbers: ReactNode, extra = "") => (
+      <li key={line.id} className={`rc-line${extra}`}>
+        <span className="rc-tile" style={{ background: tile }} aria-hidden="true">
+          {letter}
+        </span>
+        <span className="rc-line-text">
+          <span className="rc-line-name">{name}</span>
+          {detail && <span className="rc-line-detail">{detail}</span>}
+        </span>
+        <span className="rc-line-end">
+          {amount && <span className="rc-qty">{amount}</span>}
+          <span className="rc-line-nums">{numbers}</span>
+        </span>
+      </li>
+    );
     if (line.kind === "basic" || line.kind === "missing") {
-      return (
-        <tr key={line.id} className={`line-${line.kind}`}>
-          <td>
-            {text}
-            <span className="line-product">{line.kind === "basic" ? "Pantry basic, not costed" : "Not at Woolworths"}</span>
-          </td>
-          <td colSpan={2} className="muted">
-            {line.kind === "basic" ? "Pantry basic, not costed" : line.note || "Not sold at Woolworths"}
-          </td>
-          <td className="right muted">–</td>
-          <td className="right muted">–</td>
-        </tr>
+      return row(
+        text,
+        line.kind === "basic" ? "Pantry basic, not costed" : line.note || "Not sold at Woolworths",
+        null,
+        "–",
+        ` line-${line.kind}`,
       );
     }
     if (line.kind === "recipe") {
       const sub = line.recipeId ? catalog.recipes.get(line.recipeId) : undefined;
-      return (
-        <tr key={line.id}>
-          <td>
-            {text}
-            {sub && <span className="line-product">{sub.name}</span>}
-          </td>
-          <td>
-            {sub ? (
-              <button className="text-link" onClick={() => open.recipe(sub.id)}>
-                {sub.name}
-              </button>
-            ) : (
-              <span className="flag flag-bad">Recipe missing</span>
-            )}
-          </td>
-          <td className="right num">
-            {line.qty ?? 1} batch{(line.qty ?? 1) === 1 ? "" : "es"}
-          </td>
-          <td className="right num">{sub ? Math.round(nutrition.get(sub.id)!.total.kcal * (line.qty ?? 1)) : "–"}</td>
-          <td className="right num">{rand(cost)}</td>
-        </tr>
+      const batches = scaled(line.qty ?? 1);
+      return row(
+        text,
+        sub ? (
+          <button className="text-link" onClick={() => open.recipe(sub.id)}>
+            {sub.name}
+          </button>
+        ) : (
+          <span className="flag flag-bad">Recipe missing</span>
+        ),
+        `${fmtServings(batches)} batch${batches === 1 ? "" : "es"}`,
+        <>
+          {sub ? `${Math.round(nutrition.get(sub.id)!.total.kcal * batches)} kcal · ` : ""}
+          {rand(cost == null ? null : scaled(cost))}
+        </>,
       );
     }
     const product = line.productKey ? catalog.products.get(line.productKey) : undefined;
-    return (
-      <tr key={line.id} className={line.substitute ? "line-sub" : ""}>
-        <td>
-          {isPart ? <span className="muted">↳ also</span> : text}
-          {product && <span className="line-product">{offerFor(product, store, catalog.basis).name}</span>}
+    const offer = product ? offerFor(product, store, catalog.basis) : undefined;
+    const k = lineKcal(product, line.qty);
+    return row(
+      isPart ? <span className="muted">↳ also</span> : text,
+      product && offer ? (
+        <>
+          {offer.name}
+          {line.substitute && <span className="flag flag-warn">Substitute</span>}
+          {offer.promo && <span className="flag flag-promo">On promo</span>}
+          {offer.fallback && <span className="flag flag-warn">Woolworths item</span>}
           {line.note && <span className="line-note">{line.note}</span>}
-        </td>
-        <td>
-          {product ? (
-            <>
-              {offerFor(product, store, catalog.basis).name}
-              {line.substitute && <span className="flag flag-warn">Substitute</span>}
-              {offerFor(product, store, catalog.basis).promo && <span className="flag flag-promo">On promo</span>}
-              {offerFor(product, store, catalog.basis).fallback && <span className="flag flag-warn">Woolworths item</span>}
-            </>
-          ) : (
-            <span className="flag flag-bad">No product chosen</span>
-          )}
-        </td>
-        <td className="right num">{product && line.qty ? qty(line.qty, product.unit) : "–"}</td>
-        <td className="right num">{lineKcal(product, line.qty)}</td>
-        <td className="right num">{rand(cost)}</td>
-      </tr>
+        </>
+      ) : (
+        <span className="flag flag-bad">No product chosen</span>
+      ),
+      product && line.qty ? qty(scaled(line.qty), product.unit) : null,
+      <>
+        {k !== "–" ? `${Math.round(Number(k) * scale)} kcal · ` : ""}
+        {rand(cost == null ? null : scaled(cost))}
+      </>,
+      line.substitute ? " line-sub" : "",
     );
   }
+}
+
+/** Ingredient tiles take the block colours in turn, so neighbours never match. */
+const TILES = ["var(--pink)", "var(--sky)", "var(--lime)", "var(--sand)"];
+
+function fmtServings(v: number): string {
+  if (Number.isInteger(v)) return String(v);
+  const whole = Math.floor(v);
+  const frac = v - whole;
+  const f = Math.abs(frac - 0.5) < 0.01 ? "½" : Math.abs(frac - 0.25) < 0.01 ? "¼" : Math.abs(frac - 0.75) < 0.01 ? "¾" : null;
+  return f ? `${whole || ""}${f}` : String(Math.round(v * 10) / 10);
 }
 
 function lineKcal(product: Parameters<typeof productMacros>[0] | undefined, amount: number | null | undefined): string {

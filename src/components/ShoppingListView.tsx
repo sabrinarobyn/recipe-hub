@@ -9,7 +9,6 @@ import { saveFile } from "../lib/storage";
 import { emptyList, seed, useApp } from "../lib/store";
 import { WeekSwitch } from "./PlanView";
 import { Icon, NumberField } from "./ui";
-import { Sticker } from "./Brand";
 
 export function ShoppingListView({ open, week, setWeek }: { open: Open; week: string; setWeek: (w: string) => void }) {
   const { data, catalog, actions } = useApp();
@@ -124,44 +123,125 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
     if (!ok) open.notify("Downloads aren't available here. Use Copy list instead.");
   };
 
+  const [details, setDetails] = useState(false);
+  const extraForm = (
+    <form
+      className="extra-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        addExtra();
+      }}
+    >
+      <input id="extra-text" className="input" placeholder="Add something else (e.g. dishwasher tabs)" value={extraText} onChange={(e) => setExtraText(e.target.value)} />
+      <NumberField id="extra-price" className="input input-price" value={extraPrice} onCommit={setExtraPrice} placeholder="R (optional)" ariaLabel="Price" />
+      <button className="btn" type="submit">
+        <Icon name="plus" /> Add
+      </button>
+    </form>
+  );
+
   if (entries.length === 0) {
     return (
-      <section className="view">
-        <div className="view-head">
-          <div>
-            <h1>Shopping list</h1>
-            <WeekSwitch week={week} setWeek={setWeek} />
-          </div>
+      <section className="view sh">
+        <div className="sh-head">
+          <h1>Shopping</h1>
         </div>
-        <div className="empty">
-          <Sticker name="tomato" size={64} />
+        <WeekSwitch week={week} setWeek={setWeek} />
+        <div className="sh-empty">
           <p>Plan some meals for {weekLabel(week)} and your costed shopping list appears here.</p>
-          <button className="btn btn-primary" onClick={() => open.goTo("plan")}>
-            Go to meal plan
+          <button className="cb-pill on" onClick={() => open.goTo("plan")}>
+            Go to the week
           </button>
         </div>
       </section>
     );
   }
 
+  const blockColour = (i: number) => SECTION_COLOURS[i % SECTION_COLOURS.length];
   return (
-    <section className="view">
-      <div className="view-head">
-        <div>
-          <h1>Shopping list</h1>
-          <WeekSwitch week={week} setWeek={setWeek} />
-        </div>
-        <div className="head-actions">
-          <button className="btn" onClick={copy}>
-            <Icon name="copy" /> Copy list
+    <section className="view sh">
+      <div className="sh-head">
+        <h1>Shopping</h1>
+        <p className="sh-total">
+          <strong className="num">{rand(estimate)}</strong>
+          <span>{remaining === 0 ? "All ticked off" : `${remaining} to go`}</span>
+        </p>
+      </div>
+      <WeekSwitch week={week} setWeek={setWeek} />
+      <div className="sh-actions">
+        <button className="cb-pill" aria-pressed={details} onClick={() => setDetails((d) => !d)}>
+          {details ? "Hide details" : "Show details"}
+        </button>
+        <button className="cb-pill" onClick={copy}>
+          <Icon name="copy" /> Copy list
+        </button>
+        <button className="cb-pill" onClick={downloadCsv}>
+          <Icon name="download" /> CSV
+        </button>
+        {got.size > 0 && (
+          <button className="cb-pill" onClick={() => actions.updateListAndPantry(week, (l, history) => [{ ...l, got: [] }, untickWeek(history, week)])}>
+            Untick all
           </button>
-          <button className="btn" onClick={downloadCsv}>
-            <Icon name="download" /> CSV
-          </button>
-        </div>
+        )}
       </div>
 
-      <div className="list-layout">
+      {!details && (
+        <div className="cb-stack">
+          {sections.map(([section, items], i) => {
+            const sectionCost = items.reduce<number | null>(
+              (sum, item) => sum == null || item.cost == null ? null : sum + item.cost, 0,
+            );
+            return (
+              <section key={section} className="sh-aisle" style={{ background: blockColour(i) }} aria-label={section}>
+                <h2>{section}</h2>
+                <p className="sh-aisle-cost num">{rand(sectionCost)}</p>
+                <ul className="sh-pills">
+                  {items.map((item) => {
+                    const k = item.product.key;
+                    const isCovered = item.coveredByPantry;
+                    const isGot = got.has(k) && !isCovered;
+                    return (
+                      <li key={k}>
+                        <button
+                          className={`sh-pill${isGot ? " is-got" : ""}${isCovered ? " is-covered" : ""}`}
+                          aria-pressed={isCovered ? undefined : isGot}
+                          disabled={isCovered}
+                          onClick={() => toggleGot(k)}
+                          title={isCovered ? "Covered by your Pantry" : isGot ? "Got: tap to untick" : "Tap when it's in the trolley"}
+                        >
+                          {isGot && <Icon name="check" size={16} />}
+                          <span className="sh-pill-name">{item.offer.name}</span>
+                          <span className="sh-pill-qty">{isCovered ? "in Pantry" : item.packs != null && item.packs > 1 ? `×${item.packs}` : ""}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+          <section className="sh-aisle" style={{ background: blockColour(sections.length) }} aria-label="Extras">
+            <h2>Extras</h2>
+            {wl.extras.length > 0 && <p className="sh-aisle-cost num">{rand(totals.extraCost)}</p>}
+            {wl.extras.length > 0 && (
+              <ul className="sh-pills">
+                {wl.extras.map((x) => (
+                  <li key={x.id}>
+                    <button className={`sh-pill${got.has(x.id) ? " is-got" : ""}`} aria-pressed={got.has(x.id)} onClick={() => toggleGot(x.id)}>
+                      {got.has(x.id) && <Icon name="check" size={16} />}
+                      <span className="sh-pill-name">{x.text}</span>
+                      {x.price != null && <span className="sh-pill-qty">{rand(x.price)}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {extraForm}
+          </section>
+        </div>
+      )}
+
+      <div className={`list-layout${details ? "" : " sh-summary-only"}`}>
         <aside className="receipt" aria-label="Estimate">
           <p className="receipt-title">
             {STORE_NAMES[store]} · {weekLabel(week)}
@@ -242,6 +322,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
           {list.unpriced > 0 && <p className="flag flag-bad">{list.unpriced} item(s) need a price or pack size</p>}
         </aside>
 
+        {details && (
         <div className="list-body">
           {sections.map(([section, items]) => (
             <div key={section} className="list-section">
@@ -342,26 +423,16 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
                 </li>
               ))}
             </ul>
-            <form
-              className="extra-form"
-              onSubmit={(e) => {
-                e.preventDefault();
-                addExtra();
-              }}
-            >
-              <input id="extra-text" className="input" placeholder="Add something else (e.g. dishwasher tabs)" value={extraText} onChange={(e) => setExtraText(e.target.value)} />
-              <NumberField id="extra-price" className="input input-price" value={extraPrice} onCommit={setExtraPrice} placeholder="R (optional)" ariaLabel="Price" />
-              <button className="btn" type="submit">
-                <Icon name="plus" /> Add
-              </button>
-            </form>
+            {extraForm}
           </div>
 
-          <LooseSection title="Check the pantry" hint="Basics the recipes don't cost, like salt and pepper." items={list.basics} open={open} />
-          <LooseSection title="Not at Woolworths" hint="Buy these somewhere else." items={list.missing} open={open} warn />
-          <LooseSection title="Not costed yet" hint="These lines have no product or amount. Edit the recipe to fix them." items={list.problems} open={open} warn />
         </div>
+        )}
       </div>
+
+      <LooseSection title="Check the pantry" hint="Basics the recipes don't cost, like salt and pepper." items={list.basics} open={open} />
+      <LooseSection title="Not at Woolworths" hint="Buy these somewhere else." items={list.missing} open={open} warn />
+      <LooseSection title="Not costed yet" hint="These lines have no product or amount. Edit the recipe to fix them." items={list.problems} open={open} warn />
 
       {showText && (
         <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setShowText(null)}>
@@ -382,6 +453,9 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
     </section>
   );
 }
+
+/** Aisles take the block colours in turn, so neighbouring blocks never match. */
+const SECTION_COLOURS = ["var(--lime)", "var(--pink)", "var(--sky)", "var(--sand)"];
 
 function uniqueTexts(items: LooseItem[]): string[] {
   return [...new Set(items.map((i) => (i.note && i.note.length < 30 ? i.note : i.text)))];

@@ -342,7 +342,7 @@ test("the original Member recovers a draft after a reload", async () => {
 test("navigating to Plan during connection retains the draft on reload", async () => {
   vi.stubGlobal("scrollTo", vi.fn());
   await interruptConnection();
-  await act(async () => (document.querySelectorAll("nav.tabs button")[1] as HTMLButtonElement).click());
+  await act(async () => [...document.querySelectorAll<HTMLButtonElement>("nav.tabs button")].find((tab) => tab.textContent?.startsWith("Week"))!.click());
   expect(location.hash).toBe("#plan");
   await reload();
   expect(app.data.plan).toEqual([meal]);

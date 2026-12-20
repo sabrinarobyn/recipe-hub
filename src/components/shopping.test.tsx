@@ -42,13 +42,16 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-const toggle = () => document.querySelector<HTMLButtonElement>(".cook-toggle")!;
+const toggle = () => document.querySelector<HTMLButtonElement>(".wk-cook")!;
 const click = (el: HTMLElement) => act(async () => el.click());
+
+const showDetails = () => click([...document.querySelectorAll("button")].find((el) => el.textContent === "Show details")!);
 
 test("a new Planned Meal needs a fresh Got once the earlier packs have been used", async () => {
   const checkbox = () => document.querySelector<HTMLInputElement>("#got-baby_marrows")!;
   const stock = () => pantryAmount(buildPantry(app.data.pantry), "baby_marrows");
   await act(async () => app.actions.addToPlan(meal));
+  await showDetails();
   await click(checkbox());
   expect(stock()).toBe(350);
   await click(toggle());
@@ -77,13 +80,14 @@ test("Cooked works without tracked products and survives a backup round trip", a
     app.actions.saveRecipe(recipe);
     app.actions.addToPlan({ ...meal, recipeId: recipe.id });
   });
+  await showDetails();
   await click(toggle());
   expect(toggle().getAttribute("aria-pressed")).toBe("true");
-  expect(document.querySelector(".list-body")?.textContent).not.toContain("unlisted ingredient");
+  expect(document.querySelector(".view.sh")!.textContent).not.toContain("unlisted ingredient");
   expect(buildPantry(app.data.pantry).size).toBe(0);
   expect(readBackup(app.data)?.personal.pantry).toEqual(app.data.pantry);
   await click(toggle());
-  expect(document.querySelector(".list-body")?.textContent).toContain("unlisted ingredient");
+  expect(document.querySelector(".view.sh")!.textContent).toContain("unlisted ingredient");
   expect(app.data.pantry).toEqual([]);
 });
 
@@ -100,15 +104,17 @@ test("a missing Checkers price stays unknown across the plan, recipe and shoppin
     app.actions.updateCheckersPrice(productKey, null, week);
     app.actions.setStore("checkers");
   });
+  expect(document.querySelector(".sh-aisle-cost")?.textContent).toBe("–");
   expect(document.querySelector(".compare")!.textContent).toContain("Some prices are missing");
-  expect(document.querySelector(".store-compare")!.textContent).not.toContain("Cheaper");
-  expect(document.querySelector(".store-compare .is-current .num")!.textContent).toBe("–");
-  const summary = document.querySelectorAll(".summary-strip .summary-value");
+  expect(document.querySelector(".rc-costs")!.textContent).not.toContain("Cheaper");
+  expect(document.querySelector(".rc-costs .is-current .num")!.textContent).toBe("–");
+  const summary = document.querySelectorAll(".wk-summary .wk-summary-value");
   expect(summary[1].textContent).toBe("–");
   expect(summary[2].textContent).toBe("–");
   await act(async () => app.actions.updateCheckersPrice(productKey, 0, week));
   expect(summary[1].textContent).toBe("R 0.00");
-  expect(document.querySelector(".store-compare .is-current")!.textContent).toContain("Cheaper");
+  expect(document.querySelector(".sh-aisle-cost")?.textContent).toBe("R 0.00");
+  expect(document.querySelector(".rc-costs .is-current")!.textContent).toContain("Cheaper");
 });
 
 test.each([null, 35])("a matched Checkers offer with no pack size and price %s cannot complete a basket", async (price) => {
@@ -122,7 +128,7 @@ test.each([null, 35])("a matched Checkers offer with no pack size and price %s c
   expect(compare.textContent).not.toContain("Cheapest of each");
   expect(compare.textContent).toContain("Some prices are missing");
   expect(compare.querySelectorAll("dd")[1].textContent).toBe("–");
-  expect(document.querySelector(".store-compare")!.textContent).not.toContain("Cheaper");
+  expect(document.querySelector(".rc-costs")!.textContent).not.toContain("Cheaper");
 });
 
 async function exportedList() {
@@ -138,6 +144,7 @@ test("a second pie uses the 280 g left after cooking, and undo restores the curr
   const pie = { ...meal, recipeId: "easy-chicken-pie" };
   const checkbox = () => document.querySelector<HTMLInputElement>("#got-baby_marrows")!;
   await act(async () => app.actions.addToPlan(pie));
+  await showDetails();
   await click(checkbox());
   await click(toggle());
   await act(async () => app.actions.addToPlan({ ...pie, id: "second" }));
@@ -145,7 +152,7 @@ test("a second pie uses the 280 g left after cooking, and undo restores the curr
   const rows = await exportedList();
   expect(rows.length).toBeGreaterThan(0);
   expect(rows.some((row) => row.Product === "Baby Marrows 350 g")).toBe(false);
-  await click(toggle());
+  await click(document.querySelector<HTMLButtonElement>('.wk-cook[aria-pressed="true"]')!);
   expect(checkbox().checked).toBe(true);
   expect(pantryAmount(buildPantry(app.data.pantry), productKey)).toBe(350);
 });
@@ -159,7 +166,7 @@ test("a missing Woolworths shelf price cannot win a shelf comparison, but the re
   const compare = () => document.querySelector(".compare")!.textContent;
   expect(compare()).not.toContain("Cheapest of each");
   expect(compare()).toContain("Some prices are missing");
-  expect(document.querySelector(".store-compare")!.textContent).not.toContain("Cheaper");
+  expect(document.querySelector(".rc-costs")!.textContent).not.toContain("Cheaper");
   await act(async () => app.actions.setPriceBasis("regular"));
   expect(compare()).toContain("Cheapest of each");
   expect(compare()).toContain("R 32.99");
@@ -181,5 +188,5 @@ test("the full Checkers average excludes Recipes that need Woolworths fallback p
   const open = { notify: vi.fn(), goTo: vi.fn(), editRecipe: vi.fn(), recipe: vi.fn(), addToPlan: vi.fn() };
   await act(async () => root.render(<AppDataProvider><RecipesView open={open} /></AppDataProvider>));
   // Of 65 costable bundled Recipes, 52 have a Checkers match for every Product.
-  expect(document.querySelector(".lede")?.textContent).toContain("full Checkers prices R 129.41");
+  expect(document.querySelector(".rl-lede")?.textContent).toContain("full Checkers prices R 129.41");
 });

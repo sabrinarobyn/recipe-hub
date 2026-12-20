@@ -18,23 +18,27 @@ import { useApp } from "./lib/store";
 import type { Recipe } from "./types";
 
 const TABS = [
+  { id: "plan", label: "Week", icon: "calendar" },
   { id: "recipes", label: "Recipes", icon: "book" },
-  { id: "plan", label: "Plan", icon: "calendar" },
-  { id: "list", label: "Shopping list", icon: "cart" },
-  { id: "pantry", label: "Pantry", icon: "home" },
+  { id: "list", label: "Shopping", icon: "cart" },
   { id: "prices", label: "Prices", icon: "tag" },
 ] as const;
-type Tab = (typeof TABS)[number]["id"];
+/** Pantry has no tab of its own: it is the second view of Shopping, at #pantry. */
+type Tab = (typeof TABS)[number]["id"] | "pantry";
 
 function tabFromHash(): Tab {
   const h = location.hash.replace("#", "");
+  if (h === "pantry") return "pantry";
   return (TABS.find((t) => t.id === h)?.id ?? "recipes") as Tab;
 }
+
+/** Which tab a page belongs to, for marking the tab bar. */
+const tabOf = (t: Tab) => (t === "pantry" ? "list" : t);
 
 export type Open = {
   recipe: (id: string) => void;
   editRecipe: (recipe: Recipe | "new") => void;
-  addToPlan: (recipeId: string, date?: string) => void;
+  addToPlan: (recipeId: string, date?: string, batches?: number) => void;
   notify: (msg: string) => void;
   goTo: (tab: Tab) => void;
 };
@@ -45,7 +49,7 @@ export default function App() {
   const [week, setWeek] = useState(() => weekStart(today()));
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Recipe | "new" | null>(null);
-  const [planning, setPlanning] = useState<{ recipeId: string; date?: string } | null>(null);
+  const [planning, setPlanning] = useState<{ recipeId: string; date?: string; batches?: number } | null>(null);
   const [settings, setSettings] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const profiles = useProfiles();
@@ -75,7 +79,7 @@ export default function App() {
       setDetailId(null);
       setEditing(r);
     },
-    addToPlan: (recipeId, date) => setPlanning({ recipeId, date }),
+    addToPlan: (recipeId, date, batches) => setPlanning({ recipeId, date, batches }),
     notify,
     goTo,
   };
@@ -101,8 +105,8 @@ export default function App() {
             {TABS.map((t) => (
               <button
                 key={t.id}
-                className={`tab${tab === t.id ? " active" : ""}`}
-                aria-current={tab === t.id ? "page" : undefined}
+                className={`tab${tabOf(tab) === t.id ? " active" : ""}`}
+                aria-current={tabOf(tab) === t.id ? "page" : undefined}
                 onClick={() => goTo(t.id)}
               >
                 <Icon name={t.icon} />
@@ -138,6 +142,16 @@ export default function App() {
         )}
         {tab === "recipes" && <RecipesView open={open} />}
         {tab === "plan" && <PlanView open={open} week={week} setWeek={setWeek} />}
+        {(tab === "list" || tab === "pantry") && (
+          <div className="shop-switch" role="group" aria-label="Shopping">
+            <button className="cb-pill" aria-pressed={tab === "list"} onClick={() => goTo("list")}>
+              List
+            </button>
+            <button className="cb-pill" aria-pressed={tab === "pantry"} onClick={() => goTo("pantry")}>
+              Pantry
+            </button>
+          </div>
+        )}
         {tab === "list" && <ShoppingListView open={open} week={week} setWeek={setWeek} />}
         {tab === "pantry" && <PantryView open={open} />}
         {tab === "prices" && <PricesView open={open} />}
@@ -160,6 +174,7 @@ export default function App() {
         <AddToPlan
           recipeId={planning.recipeId}
           initialDate={planning.date}
+          initialBatches={planning.batches}
           week={week}
           onClose={() => setPlanning(null)}
           onAdded={(msg) => {

@@ -3,12 +3,14 @@ import type { Open } from "../App";
 import { rand } from "../lib/format";
 import { STORE_NAMES } from "../lib/costing";
 import { editState, seed, seedRecipeIds, useApp, useNutrition, useSummaries } from "../lib/store";
-import { MacroLine } from "./Nutrition";
+import { kcal } from "./Nutrition";
 import { ConfirmButton, Icon } from "./ui";
 import { Thumb } from "./Photo";
-import { Sticker, StickerCluster } from "./Brand";
 import { ReviewBadge, useReviews } from "./Reviews";
 import { byReviews } from "../lib/kitchen";
+
+/** Recipe cards take the block colours in turn: two columns, so a cycle of five keeps neighbours apart. */
+const CARD_COLOURS = ["var(--lime)", "var(--olive)", "var(--pink)", "var(--sand)", "var(--sky)"];
 
 type Sort = "name" | "cheap" | "dear" | "shop" | "kcal" | "protein" | "reviews";
 
@@ -83,122 +85,110 @@ export function RecipesView({ open }: { open: Open }) {
     return prices.length ? prices.reduce((sum, price) => sum + price, 0) / prices.length : null;
   }, [summaries]);
 
+  let card = 0;
   return (
-    <section className="view">
-      <div className="hero">
-        <div className="hero-text">
-          <span className="hand-note">Save, plan, cook &amp; enjoy</span>
-          <h1>Choose your meals</h1>
-          <p className="lede">
-            {catalog.recipeList.length} recipes. Average cost per make for recipes with full {STORE_NAMES[catalog.store ?? "woolworths"]} prices{" "}
-            <strong className="num">{rand(avg)}</strong>.
-          </p>
-          {canAddRecipes && (
-            <div className="btn-row">
-              <button className="btn btn-sun" onClick={() => open.editRecipe("new")}>
-                <Icon name="plus" /> New recipe
-              </button>
-            </div>
-          )}
-        </div>
-        <StickerCluster className="hero-art" />
+    <section className="view rl">
+      <div className="rl-head">
+        <h1>Recipes</h1>
+        {canAddRecipes && (
+          <button className="rl-new" onClick={() => open.editRecipe("new")} aria-label="New recipe" title="New recipe">
+            <Icon name="plus" size={26} />
+          </button>
+        )}
       </div>
+      <p className="rl-lede">
+        {catalog.recipeList.length} recipes. Average cost per make for recipes with full {STORE_NAMES[catalog.store ?? "woolworths"]} prices{" "}
+        <strong className="num">{rand(avg)}</strong>.
+      </p>
 
-      <div className="toolbar">
-        <label className="search">
-          <Icon name="search" />
-          <input
-            id="recipe-search"
-            type="search"
-            placeholder="Search recipes or ingredients (e.g. feta, mince)"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-        <label className="select-wrap">
-          <span className="sr-only">Sort</span>
-          <select id="recipe-sort" className="input" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-            <option value="name">A–Z</option>
-            <option value="cheap">Cost per make: low to high</option>
-            <option value="dear">Cost per make: high to low</option>
-            <option value="shop">Shop-from-scratch: low to high</option>
-            <option value="kcal">Calories per serving: low to high</option>
-            <option value="protein">Protein per serving: high to low</option>
-            {reviews.enabled && <option value="reviews">Best reviewed first</option>}
-          </select>
-        </label>
-      </div>
+      <label className="rl-search">
+        <Icon name="search" />
+        <span className="sr-only">Search recipes or ingredients</span>
+        <input
+          id="recipe-search"
+          type="search"
+          placeholder="What have you got?"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
 
-      <div className="chips" role="group" aria-label="Category">
+      <div className="rl-chips" role="group" aria-label="Category">
         {["All", ...catalog.categories].map((c) => (
-          <button key={c} className={`chip${category === c ? " active" : ""}`} onClick={() => setCategory(c)}>
+          <button key={c} className="cb-pill" aria-pressed={category === c} onClick={() => setCategory(c)}>
             {c}
-            <span className="chip-count">{c === "All" ? catalog.recipeList.length : (counts.get(c) ?? 0)}</span>
+            <span className="rl-count">{c === "All" ? catalog.recipeList.length : (counts.get(c) ?? 0)}</span>
           </button>
         ))}
       </div>
+      <label className="rl-sort">
+        <span>Sort</span>
+        <select id="recipe-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+          <option value="name">A–Z</option>
+          <option value="cheap">Cost per make: low to high</option>
+          <option value="dear">Cost per make: high to low</option>
+          <option value="shop">Shop-from-scratch: low to high</option>
+          <option value="kcal">Calories per serving: low to high</option>
+          <option value="protein">Protein per serving: high to low</option>
+          {reviews.enabled && <option value="reviews">Best reviewed first</option>}
+        </select>
+      </label>
 
       {recipes.length === 0 ? (
-        <div className="empty">
-          <Sticker name="lemon" size={64} />
+        <div className="rl-empty">
           <p>No recipes match “{query}”.</p>
-          <button className="btn" onClick={() => (setQuery(""), setCategory("All"))}>
+          <button className="cb-pill on" onClick={() => (setQuery(""), setCategory("All"))}>
             Clear filters
           </button>
         </div>
       ) : (
         <div className="recipe-groups">
           {groups.map((g) => (
-            <section key={g.category} className="recipe-group" aria-labelledby={`cat-${g.category}`}>
-              <h2 className="recipe-group-title" id={`cat-${g.category}`}>
+            <section key={g.category} className="rl-group" aria-labelledby={`cat-${g.category}`}>
+              <h2 className="rl-group-title" id={`cat-${g.category}`}>
                 {g.category}
-                <span className="chip-count">{g.recipes.length}</span>
+                <span className="rl-count">{g.recipes.length}</span>
               </h2>
-              <ul className="recipe-list">
+              <ul className="rl-grid">
                 {g.recipes.map((r) => {
                   const s = summaries.get(r.id)!;
                   const n = nutrition.get(r.id)!;
                   const state = editState(data.recipeEdits, seedRecipeIds, r.id);
+                  const bg = CARD_COLOURS[card++ % CARD_COLOURS.length];
                   return (
-                    <li key={r.id} className="recipe-row">
-                      <button className="recipe-row-main" onClick={() => open.recipe(r.id)}>
-                        <Thumb recipe={r} />
-                        <span className="recipe-row-text">
-                          <span className="recipe-row-name">
-                            {r.name}
-                            {state && <span className={`badge badge-${state}`}>{state === "new" ? "Yours" : "Edited"}</span>}
-                          </span>
-                          <span className="recipe-row-meta">
-                            <ReviewBadge recipeId={r.id} />
-                            <MacroLine m={n.perServing ?? n.total} />
-                            <span className="cost-label">{n.perServing ? "per serving" : "whole recipe"}</span>
-                            {s.substitutes > 0 && <span className="flag flag-warn">{s.substitutes} substitute{s.substitutes > 1 ? "s" : ""}</span>}
-                            {s.missing > 0 && <span className="flag flag-bad">{s.missing} not at Woolies</span>}
-                            {s.problems > 0 && <span className="flag flag-bad">{s.problems} not costed</span>}
-                          </span>
-                        </span>
-                        <span className="recipe-row-cost">
+                    <li key={r.id} className={`rl-card${bg === "var(--olive)" ? " on-dark" : ""}`} style={{ background: bg }}>
+                      <button className="rl-open" onClick={() => open.recipe(r.id)}>
+                        <span className="rl-name">{r.name}</span>
+                        <span className="rl-meta">
+                          <span>{kcal((n.perServing ?? n.total).kcal)}</span>
+                          <ReviewBadge recipeId={r.id} />
                           <span className="num">{rand(s.perMake)}</span>
-                          <span className="cost-label">per make</span>
                         </span>
-                        <span className="recipe-row-cost recipe-row-scratch">
-                          <span className="num">{rand(s.shop)}</span>
-                          <span className="cost-label">from scratch</span>
+                        <span className="rl-flags">
+                          {state && <span className={`badge badge-${state}`}>{state === "new" ? "Yours" : "Edited"}</span>}
+                          {s.substitutes > 0 && <span className="flag flag-warn">{s.substitutes} substitute{s.substitutes > 1 ? "s" : ""}</span>}
+                          {s.missing > 0 && <span className="flag flag-bad">{s.missing} not at Woolies</span>}
+                          {s.problems > 0 && <span className="flag flag-bad">{s.problems} not costed</span>}
+                        </span>
+                        <span className="rl-dish" aria-hidden="true">
+                          <Thumb recipe={r} />
                         </span>
                       </button>
-                      <button className="btn btn-quiet btn-small row-add" onClick={() => open.addToPlan(r.id)} aria-label={`Add ${r.name} to plan`}>
-                        <Icon name="plus" /> <span className="row-add-text">Plan</span>
-                      </button>
-                      {canEditRecipe(r.id) && (
-                        <ConfirmButton
-                          className="btn btn-danger-quiet btn-small row-remove"
-                          confirmLabel="Remove?"
-                          ariaLabel={`Remove ${r.name}`}
-                          onConfirm={() => remove(r.id, r.name)}
-                        >
-                          <Icon name="trash" />
-                        </ConfirmButton>
-                      )}
+                      <span className="rl-tools">
+                        <button className="rl-tool" onClick={() => open.addToPlan(r.id)} aria-label={`Add ${r.name} to the week`} title="Add to the week">
+                          <Icon name="plus" size={18} />
+                        </button>
+                        {canEditRecipe(r.id) && (
+                          <ConfirmButton
+                            className="rl-tool row-remove"
+                            confirmLabel="Remove?"
+                            ariaLabel={`Remove ${r.name}`}
+                            onConfirm={() => remove(r.id, r.name)}
+                          >
+                            <Icon name="trash" size={16} />
+                          </ConfirmButton>
+                        )}
+                      </span>
                     </li>
                   );
                 })}

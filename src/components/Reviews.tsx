@@ -159,7 +159,7 @@ export function Stars({ value, size = "small" }: { value: number; size?: "small"
   );
 }
 
-const formatStars = (v: number) => (Math.round(v * 10) / 10).toLocaleString("en-ZA", { maximumFractionDigits: 1 });
+export const formatStars = (v: number) => (Math.round(v * 10) / 10).toLocaleString("en-ZA", { maximumFractionDigits: 1 });
 
 /** A Recipe's average stars and number of Reviews, for the Recipe Book list. Nothing when it has none. */
 export function ReviewBadge({ recipeId }: { recipeId: string }) {
