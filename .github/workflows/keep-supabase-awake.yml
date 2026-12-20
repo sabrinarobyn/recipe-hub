@@ -1,0 +1,38 @@
+# Supabase pauses Free plan projects after 7 days without activity. This makes one small read
+# through the project's REST API every 3 days so the database stays awake, and fails (GitHub
+# emails the repository owner) if the project is already paused or can't be reached.
+# Setup: README → "Keeping the database awake".
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: "17 6 */3 * *" # 06:17 UTC on days 1, 4, 7, … of each month
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read one Recipe id through the REST API
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::Add the SUPABASE_URL and SUPABASE_KEY repository secrets (see README, 'Keeping the database awake')."
+            exit 1
+          fi
+          url="${SUPABASE_URL%/}/rest/v1/recipes?select=id&limit=1"
+          status=$(curl --silent --show-error --max-time 60 --retry 3 --retry-all-errors \
+            --output body.txt --write-out '%{http_code}' \
+            --header "apikey: $SUPABASE_KEY" "$url") || status="000"
+          echo "HTTP $status"
+          if [ "$status" != "200" ]; then
+            echo "::error::Supabase answered HTTP $status. The project may be paused: restore it from the Supabase dashboard, then run this workflow again."
+            head -c 500 body.txt 2>/dev/null || true
+            exit 1
+          fi
+          echo "Supabase is awake."
