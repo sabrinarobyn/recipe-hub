@@ -1,0 +1,41 @@
+name: Daily price check
+
+# Reads each Product's public Woolworths and Checkers product page and updates prices in the
+# Supabase catalogue; changes over 30% wait on the Prices tab for an Editor. See docs/price-check.md.
+on:
+  schedule:
+    - cron: "30 2 * * *" # 04:30 in South Africa
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Read pages but save nothing"
+        type: boolean
+        default: true
+      limit:
+        description: "Only check this many products (blank for all)"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: price-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: node scripts/update-prices.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && '1' || '' }}
+          LIMIT: ${{ inputs.limit }}

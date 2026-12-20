@@ -37,6 +37,10 @@ _Avoid_: Rating, comment, feedback
 A specific item sold at a store in a fixed pack size, with a price.
 _Avoid_: Ingredient (an ingredient is a line in a Recipe; a Product is what you buy for it)
 
+**Price Check**:
+The daily job that reads each Product's store pages and updates its prices. A change of more than 30% becomes a **Held Price** that an Editor accepts or dismisses on the Prices tab.
+_Avoid_: Scraper, sync
+
 ## Planning and shopping
 
 **Price Update**:

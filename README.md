@@ -22,6 +22,9 @@ a researched Checkers equivalent (checkers.co.za, 8 October 2026) so you can com
 - **Prices**: edit any shelf or regular price inline and every recipe, plan and list updates
   straight away. Switch between shelf prices (with promotions) and regular prices. Add or edit
   products, or do a bulk update: **Export CSV**, change the prices in Excel, then **Import CSV**.
+  On the Supabase site a **daily price check** reads each product's Woolworths and Checkers page
+  every morning and updates the prices; changes over 30% wait at the top of Prices for an editor to
+  accept (`docs/price-check.md`).
 - **New and edited recipes**: add your own meals, or edit, duplicate or delete existing ones. Match
   each ingredient to a Woolworths product and amount; the editor suggests products and guesses
   amounts from the text (e.g. "500 g spinach" or "2 eggs"). A recipe can use another recipe as an
@@ -192,6 +195,7 @@ in the `sabrinarobyn` Supabase organization, moved there on 20 Dec 2026 from the
 only new migrations. Steps 2 to 4 above are dashboard settings and must be set on this project too.
 The keep-alive workflow's `SUPABASE_URL` and `SUPABASE_KEY` secrets hold the same two values as
 Vercel's `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+The daily price check (`docs/price-check.md`) also needs a `SUPABASE_SECRET_KEY` secret.
 
 #### When sign-in codes don't arrive
 

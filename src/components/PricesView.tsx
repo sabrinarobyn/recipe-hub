@@ -9,6 +9,7 @@ import { saveFile } from "../lib/storage";
 import { editState, seed, seedProductKeys, useApp } from "../lib/store";
 import type { Nutrition, Product, StoreOffer } from "../types";
 import { ConfirmButton, Icon, Modal, NumberField } from "./ui";
+import { HeldPrices } from "./HeldPrices";
 
 type Filter = "all" | "promo" | "mine" | "unused" | "planned" | "cheaper" | "nomatch";
 
@@ -250,6 +251,8 @@ export function PricesView({ open }: { open: Open }) {
           )}
         </div>
       </div>
+
+      <HeldPrices notify={open.notify} />
 
       <div className="basis-bar">
         <span className="field-label">Cost recipes using</span>
