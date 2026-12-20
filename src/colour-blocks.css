@@ -62,16 +62,11 @@
   --radius: var(--radius-card);
 }
 
-/* Dark mode is not designed yet: keep its colours, and only take the new type. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --accent-hover: #ff8f5c;
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px rgb(0 0 0 / 0.3);
-  }
-}
-:root[data-theme="dark"] {
-  --accent-hover: #ff8f5c;
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px rgb(0 0 0 / 0.3);
+/* Dark mode is not designed yet. Until it is, the app stays in these light colours whatever the
+   phone or computer is set to: mixing the old dark tokens with navy text left headings, prices and
+   ingredient names unreadable. */
+:root {
+  color-scheme: light;
 }
 
 /* ---------- type ---------- */
@@ -219,20 +214,6 @@ h3,
   background: var(--navy);
   color: var(--white);
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .tab,
-  :root:not([data-theme="light"]) .tab:hover {
-    color: var(--ink);
-  }
-}
-:root[data-theme="dark"] .tab,
-:root[data-theme="dark"] .tab:hover {
-  color: var(--ink);
-}
-:root[data-theme="dark"] .tab:hover {
-  background: var(--surface-2);
-}
-
 /* ---------- phone tab bar: a floating navy pill ---------- */
 @media (max-width: 760px) {
   .tabs {
@@ -441,6 +422,10 @@ h3,
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+.signin-error .btn-link {
+  color: inherit;
+  font-weight: 700;
 }
 .signin-card .signin-error {
   background: var(--pink);

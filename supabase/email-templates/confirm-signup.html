@@ -1,12 +1,17 @@
 <!-- Supabase → Authentication → Emails → Confirm signup. Subject: Your Recipe Hub code: {{ .Token }} -->
-<div style="background:#b04e1f;padding:32px 16px;font-family:Arial,Helvetica,sans-serif;">
-  <div style="max-width:420px;margin:0 auto;background:#fbf1e6;border-radius:28px;padding:36px 28px;text-align:center;color:#2a1714;">
-    <div style="font-size:30px;font-weight:900;letter-spacing:-0.5px;line-height:0.95;color:#b04e1f;text-transform:uppercase;">Recipe<br>Hub</div>
-    <h2 style="font-size:18px;margin:22px 0 8px;">Welcome to Recipe Hub</h2>
-    <p style="margin:0 0 18px;font-size:15px;">Type this code into Recipe Hub to sign in:</p>
-    <div style="display:inline-block;background:#ffffff;border-radius:999px;padding:14px 26px;font-size:32px;font-weight:900;letter-spacing:8px;color:#a0141e;">{{ .Token }}</div>
-    <p style="margin:22px 0 6px;font-size:14px;">Or tap this button on the device you're signing in on:</p>
-    <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#a0141e;color:#fff5ea;text-decoration:none;font-weight:700;border-radius:999px;padding:12px 24px;font-size:14px;letter-spacing:1px;text-transform:uppercase;">Sign in</a>
-    <p style="margin:22px 0 0;font-size:12px;color:#7a5f55;">The code works once and expires soon. If you didn't ask for it, you can ignore this email.</p>
+<!-- Colour-blocks look (src/colour-blocks.css): navy text on a lime block, on the warm white ground. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600&family=Gabarito:wght@700&display=swap">
+<div style="background:#fbf9f6;padding:32px 16px;font-family:'DM Sans',Arial,Helvetica,sans-serif;color:#22305e;">
+  <div style="max-width:420px;margin:0 auto;text-align:center;">
+    <img src="https://recipe-hub-jet.vercel.app/icon-192.png" width="64" height="64" alt="" style="display:inline-block;border-radius:16px;border:0;">
+    <div style="margin:10px 0 20px;font-family:Gabarito,'Arial Narrow',Arial,sans-serif;font-size:28px;font-weight:700;letter-spacing:-0.5px;color:#22305e;">Recipe Hub</div>
+    <div style="background:#dcdd5e;border-radius:28px;padding:32px 24px;">
+      <h1 style="margin:0 0 8px;font-family:Gabarito,'Arial Narrow',Arial,sans-serif;font-size:24px;font-weight:700;line-height:1.15;color:#22305e;">Welcome to Recipe Hub</h1>
+      <p style="margin:0 0 20px;font-size:15px;line-height:1.4;color:#22305e;">Type this code into Recipe Hub to sign in:</p>
+      <div style="display:inline-block;background:#ffffff;border-radius:999px;padding:14px 20px 14px 28px;font-family:Gabarito,'Arial Narrow',Arial,sans-serif;font-size:32px;font-weight:700;letter-spacing:8px;color:#22305e;">{{ .Token }}</div>
+      <p style="margin:24px 0 10px;font-size:14px;line-height:1.4;color:#22305e;">Or tap this button on the device you're signing in on:</p>
+      <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#22305e;color:#ffffff;text-decoration:none;font-weight:600;border-radius:999px;padding:13px 28px;font-size:15px;">Sign in</a>
+    </div>
+    <p style="margin:20px 8px 0;font-size:12px;line-height:1.5;color:#4f5878;">The code works once and expires soon. If you didn't ask for it, you can ignore this email.</p>
   </div>
 </div>
