@@ -19,7 +19,7 @@ runs `scripts/update-prices.ts`. It:
      price again). Big jumps are more often a misread page or a store swapping the product behind a
      link than a real price change.
 5. Writes a summary (updated, held, couldn't read) to the run's page on GitHub. If more than half the
-   pages can't be read, the run fails and GitHub emails the repository owner: the store has probably
+   Woolworths pages can't be read, the run fails and GitHub emails the repository owner: the store has probably
    blocked the job or changed its pages, and `src/lib/priceCheck.ts` needs updating.
 
 New Products are not found automatically: add them with **Prices → Add product** (or while writing a
@@ -31,6 +31,10 @@ Recipe) and paste the store link. From the next morning the job keeps their pric
   store. Woolworths has a few price zones, so your local store may differ slightly.
 - **Checkers**: the price for the Checkers Sixty60 store the site picks when no location is set.
   Checkers prices vary by store, so this may not match your shelf.
+  **As of 20 Dec 2026 Checkers refuses requests from GitHub's servers (HTTP 403)**, so Checkers
+  prices are not updated by the job and stay manual (type them in, or the CSV round trip). After three
+  refusals in a row the job stops asking Checkers for that run, and a Checkers refusal doesn't fail
+  the run. The job does not try to get around the block.
 - Online prices only; in-store specials may differ.
 
 ## Stores' rules

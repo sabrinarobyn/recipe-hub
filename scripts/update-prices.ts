@@ -92,13 +92,16 @@ async function main() {
   const updated: string[] = [];
   const held: { key: string; store: PriceStore; link: string; was: Product; price: FoundPrice }[] = [];
   const failed: string[] = [];
+  /** A store that refused us (HTTP 401/403/429) three times in a row: don't ask it again this run. */
+  const refusals: Record<PriceStore, number> = { woolworths: 0, checkers: 0 };
+  const refused = new Set<PriceStore>();
   const clearHolds: { key: string; store: PriceStore }[] = [];
   let checked = 0;
 
   for (const p of list) {
     for (const store of ["woolworths", "checkers"] as const) {
       const link = priceLink(p, store);
-      if (!link) continue;
+      if (!link || refused.has(store)) continue;
       if (checked++) await sleep(PAUSE_MS);
       let price: FoundPrice | null = null;
       try {
@@ -106,9 +109,14 @@ async function main() {
         price = store === "woolworths" ? parseWoolworths(html, link) : parseCheckers(html);
         if (!price) throw new Error("no price on the page");
       } catch (e) {
-        failed.push(`${p.name} (${store}): ${(e as Error).message}`);
+        const message = (e as Error).message;
+        if (/^HTTP (401|403|429)$/.test(message)) {
+          if (++refusals[store] >= 3) refused.add(store);
+        } else refusals[store] = 0;
+        failed.push(`${p.name} (${store}): ${message}`);
         continue;
       }
+      refusals[store] = 0;
       const hold = holds.get(`${p.key}|${store}`);
       const decision = decide(p, store, price);
       if (decision === "hold") {
@@ -168,14 +176,18 @@ async function main() {
     "",
     ...(updated.length ? ["### Updated", ...updated.map((s) => `- ${s}`), ""] : []),
     ...(held.length ? ["### Held", ...held.map((h) => `- ${h.was.name} (${h.store}): R${h.price.today}`), ""] : []),
+    ...[...refused].map((store) => `**${store} refused the check (blocked), so its prices weren't checked this time.**\n`),
     ...(failed.length ? ["### Couldn't read", ...failed.map((s) => `- ${s}`), ""] : []),
   ].join("\n");
   console.log(summary);
   if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, summary + "\n");
 
-  // Most pages failing means a store blocked the job or changed its pages: fail so GitHub emails.
-  if (checked && failed.length / checked > 0.5) {
-    console.error("More than half the pages couldn't be read.");
+  // Most Woolworths pages failing means it blocked the job or changed its pages: fail so GitHub emails.
+  // (Checkers blocks GitHub's servers, so its prices stay manual; that isn't a failure.)
+  const woolworths = failed.filter((f) => f.includes("(woolworths):"));
+  const woolworthsRead = list.filter((p) => priceLink(p, "woolworths")).length;
+  if (woolworthsRead && woolworths.length / woolworthsRead > 0.5) {
+    console.error("More than half the Woolworths pages couldn't be read.");
     process.exit(1);
   }
 }
