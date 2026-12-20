@@ -212,6 +212,28 @@ Supabase, **Logs → Auth** shows each request.
   sender. Check the host and port (Gmail: `smtp.gmail.com`, `465`). A wrong password fails at once
   instead.
 
+### Keeping the database awake
+
+Supabase pauses a Free plan project after 7 days without activity, and the site can't sign anyone
+in until it's restored. `.github/workflows/keep-supabase-awake.yml` reads one Recipe id through the
+project's REST API every 3 days, which counts as activity. If the project is already paused or
+can't be reached, the run fails and GitHub emails you; restore the project in the Supabase dashboard,
+then run the workflow again.
+
+To turn it on, in the repository go to **Settings → Secrets and variables → Actions → New repository
+secret** and add:
+
+- `SUPABASE_URL`: the project URL, the same value as `VITE_SUPABASE_URL` (e.g.
+  `https://ioqezqoopfhdmqaxzajo.supabase.co` for the live site).
+- `SUPABASE_KEY`: the publishable key (`sb_publishable_...`), the same value as `VITE_SUPABASE_KEY`.
+  The legacy `anon` key works too. Never use the secret or `service_role` key here.
+
+Then open **Actions → Keep Supabase awake → Run workflow** once to check it: a green run means the
+database answered. The request is read-only, and row-level security means it sees no data.
+
+GitHub turns off scheduled workflows in a public repository after 60 days with no commits; if that
+happens, it emails you and you can turn it back on from the **Actions** tab.
+
 ### Publishing on GitHub Pages
 
 `.github/workflows/deploy.yml` tests, builds and deploys every push to `main`. To turn it on, go to
