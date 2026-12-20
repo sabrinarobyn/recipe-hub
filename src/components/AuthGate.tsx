@@ -1,6 +1,14 @@
 import { createContext, useContext, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { BrandMark, StickerCluster } from "./Brand";
-import { clearLocal } from "../lib/storage";
+import { BrandMark } from "./Brand";
+import basil from "../assets/illustrations/ingredient-basil.svg";
+import carrot from "../assets/illustrations/ingredient-carrot.svg";
+import chicken from "../assets/illustrations/ingredient-chicken.svg";
+import dishCarrotBowl from "../assets/illustrations/dish-carrotbowl.svg";
+import dishSoup from "../assets/illustrations/dish-soup.svg";
+import dishSpaghetti from "../assets/illustrations/dish-spaghetti.svg";
+import lemon from "../assets/illustrations/ingredient-lemon.svg";
+import mushroom from "../assets/illustrations/ingredient-mushroom.svg";
+import tomato from "../assets/illustrations/ingredient-tomato.svg";
 import { currentAccount, onAuthChange, sendSignInLink, signOut, supabaseConfigured, verifySignInCode, type Account } from "../lib/supabase";
 import { sendOutcome, type SendOutcome } from "../lib/signInErrors";
 
@@ -9,20 +17,6 @@ const AccountCtx = createContext<Account | null>(null);
 /** The signed-in Supabase account, or null when the app runs without accounts. */
 export function useAccount(): Account | null {
   return useContext(AccountCtx);
-}
-
-const LAST_ACCOUNT = "recipe-hub:account";
-
-/** Plans in this browser belong to whoever was signed in last: don't hand them to someone else. */
-function claimBrowserFor(userId: string) {
-  try {
-    if (localStorage.getItem(LAST_ACCOUNT) !== userId) {
-      clearLocal();
-      localStorage.setItem(LAST_ACCOUNT, userId);
-    }
-  } catch {
-    /* storage blocked */
-  }
 }
 
 type State = { kind: "loading" } | { kind: "signed-out" } | { kind: "removed"; account: Account } | { kind: "error" } | { kind: "in"; account: Account };
@@ -44,7 +38,6 @@ export function AuthGate({ children }: { children: (account: Account | null) => 
         if (cancelled) return;
         if (!account) return setState({ kind: "signed-out" });
         if (!account.role) return setState({ kind: "removed", account });
-        claimBrowserFor(account.userId);
         setState((s) => (s.kind === "in" && s.account?.userId === account.userId && s.account.role === account.role ? s : { kind: "in", account }));
       } catch {
         if (!cancelled) setState({ kind: "error" });
@@ -102,6 +95,19 @@ function Splash({ children }: { children: ReactNode }) {
   );
 }
 
+/** The sign-in grid: dishes are round, ingredients sit on colour blocks; no two neighbours share a colour. */
+const TILES: { src: string; bg: string; dish?: boolean }[] = [
+  { src: dishSpaghetti, bg: "transparent", dish: true },
+  { src: tomato, bg: "var(--lime)" },
+  { src: carrot, bg: "var(--sky)" },
+  { src: lemon, bg: "var(--olive)" },
+  { src: dishCarrotBowl, bg: "transparent", dish: true },
+  { src: basil, bg: "var(--pink)" },
+  { src: mushroom, bg: "var(--sky)" },
+  { src: chicken, bg: "var(--lime)" },
+  { src: dishSoup, bg: "transparent", dish: true },
+];
+
 function SignIn() {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | SendOutcome>("idle");
@@ -135,25 +141,31 @@ function SignIn() {
     await send();
   };
 
-  return (
-    <main className="auth-page">
-      <div className="auth-card auth-card-signin">
-        <StickerCluster className="auth-art" />
-        <h1 className="auth-title auth-wordmark">
-          <span>Recipe</span> <span>Hub</span>
-        </h1>
-        <p className="auth-sub">Good food for everyday. Let's get cooking!</p>
-        {status === "sent" ? (
-          <form className="auth-form" onSubmit={check} role="status">
-            <p className="auth-text-center">
-              We've emailed a 6-digit code to <strong>{email.trim()}</strong>.
-            </p>
-            <label className="field-label" htmlFor="auth-code">
+  if (status === "sent")
+    return (
+      <main className="signin signin-code">
+        <div className="signin-inner">
+          <button
+            type="button"
+            className="signin-back"
+            aria-label="Use a different email"
+            onClick={() => (setStatus("idle"), setCode(""), setCodeStatus("idle"))}
+          >
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+              <path d="M19 12H5m6-6-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+          <h1 className="signin-title">Check your email</h1>
+          <p className="signin-lead" role="status">
+            We sent a 6-digit code to <span className="signin-email">{email.trim()}</span>.
+          </p>
+          <form className="signin-card" onSubmit={check}>
+            <label className="signin-label" htmlFor="auth-code">
               Your code
             </label>
             <input
               id="auth-code"
-              className="input auth-code"
+              className="signin-input signin-code-input"
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -166,85 +178,97 @@ function SignIn() {
                 setCode(e.target.value);
                 setCodeStatus("idle");
               }}
-              placeholder="123456"
+              placeholder="000000"
+              aria-describedby="auth-code-help"
             />
-            <button className="btn btn-primary" type="submit" disabled={codeStatus === "checking"}>
+            <button className="signin-button" type="submit" disabled={codeStatus === "checking"}>
               {codeStatus === "checking" ? "Checking…" : "Sign in"}
             </button>
             {codeStatus === "wrong" && (
-              <p className="auth-error" role="alert">
+              <p className="signin-error" role="alert">
                 That code is wrong or has expired. Check the latest email, or send a new code.
               </p>
             )}
             {codeStatus === "error" && (
-              <p className="auth-error" role="alert">
+              <p className="signin-error" role="alert">
                 Couldn't check the code. Check your connection and try again.
               </p>
             )}
-            <p className="hint">Nothing there? Check your spam folder. The email also has a link you can tap instead.</p>
-            <div className="auth-links">
-              <button type="button" className="btn-link" onClick={resend}>
-                Send a new code
+          </form>
+          <div className="signin-again">
+              <p id="auth-code-help">Nothing there? Check your spam folder. The email also has a link you can tap instead.</p>
+              <button type="button" className="signin-pill" onClick={resend}>
+                Send again
               </button>
-              <button type="button" className="btn-link" onClick={() => (setStatus("idle"), setCode(""))}>
-                Use a different email
-              </button>
+          </div>
+        </div>
+        <img className="signin-dish" src={dishCarrotBowl} alt="" />
+        <img className="signin-herb" src={basil} alt="" />
+      </main>
+    );
+
+  return (
+    <main className="signin">
+      <div className="signin-inner">
+        <div className="signin-tiles" aria-hidden="true">
+          {TILES.map((t, i) => (
+            <div key={i} className={`signin-tile${t.dish ? " is-dish" : ""}`} style={{ background: t.bg }}>
+              <img src={t.src} alt="" />
             </div>
-          </form>
-        ) : (
-          <form className="auth-form" onSubmit={submit}>
-            <label className="field-label" htmlFor="auth-email">
-              Your email
-            </label>
-            <input
-              id="auth-email"
-              className="input"
-              type="email"
-              autoComplete="email"
-              inputMode="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-            />
-            <button className="btn btn-primary" type="submit" disabled={status === "sending"}>
-              {status === "sending" ? "Sending…" : "Email me a sign-in code"}
-            </button>
-            {status === "not-invited" && (
-              <p className="auth-error" role="alert">
-                That email isn't on the invite list yet. Ask the person who shared Recipe Hub with you to add it.
-              </p>
-            )}
-            {status === "rate-limited" && (
-              <p className="auth-error" role="alert">
-                Too many sign-in emails just now. Please wait a few minutes and try again.
-              </p>
-            )}
-            {status === "timed-out" && (
-              <p className="auth-error" role="alert">
-                Our email sender took too long to answer, so no code was sent. Wait a minute, then{" "}
-                <SendAgain onClick={send} />.
-              </p>
-            )}
-            {status === "not-delivered" && (
-              <p className="auth-error" role="alert">
-                We couldn't email a code to that address just now. Please try again later, and if it keeps happening let the person who
-                shared Recipe Hub with you know.
-              </p>
-            )}
-            {status === "offline" && (
-              <p className="auth-error" role="alert">
-                Couldn't reach Recipe Hub. Check your connection and <SendAgain onClick={send} />.
-              </p>
-            )}
-            {status === "error" && (
-              <p className="auth-error" role="alert">
-                Something went wrong sending the code. Please <SendAgain onClick={send} />.
-              </p>
-            )}
-            <p className="hint">Recipe Hub is invite only. No password needed: we email you a code each time you sign in on a new device.</p>
-          </form>
-        )}
+          ))}
+        </div>
+        <h1 className="signin-title signin-title-big">What’s for dinner this week?</h1>
+        <p className="signin-lead">Sign in with your email. There’s no password to remember. Recipe Hub is invite only.</p>
+        <form className="signin-form" onSubmit={submit}>
+          <label className="signin-label" htmlFor="auth-email">
+            Email address
+          </label>
+          <input
+            id="auth-email"
+            className="signin-input"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@example.com"
+          />
+          <button className="signin-button" type="submit" disabled={status === "sending"}>
+            {status === "sending" ? "Sending…" : "Email me a code"}
+          </button>
+          {status === "not-invited" && (
+            <p className="signin-error" role="alert">
+              That email isn't on the invite list yet. Ask the person who shared Recipe Hub with you to add it.
+            </p>
+          )}
+          {status === "rate-limited" && (
+            <p className="signin-error" role="alert">
+              Too many sign-in emails just now. Please wait a few minutes and try again.
+            </p>
+          )}
+          {status === "timed-out" && (
+            <p className="signin-error" role="alert">
+              Our email sender took too long to answer, so no code was sent. Wait a minute, then <SendAgain onClick={send} />.
+            </p>
+          )}
+          {status === "not-delivered" && (
+            <p className="signin-error" role="alert">
+              We couldn't email a code to that address just now. Please try again later, and if it keeps happening let the person who shared
+              Recipe Hub with you know.
+            </p>
+          )}
+          {status === "offline" && (
+            <p className="signin-error" role="alert">
+              Couldn't reach Recipe Hub. Check your connection and <SendAgain onClick={send} />.
+            </p>
+          )}
+          {status === "error" && (
+            <p className="signin-error" role="alert">
+              Something went wrong sending the code. Please <SendAgain onClick={send} />.
+            </p>
+          )}
+        </form>
       </div>
     </main>
   );

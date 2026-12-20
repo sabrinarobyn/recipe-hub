@@ -81,3 +81,25 @@ export async function replaceLocalPhotos(photos: Photos): Promise<void> {
   for (const id of Object.keys(existing)) if (!(id in photos)) await saveLocalPhoto(id, null);
   for (const [id, url] of Object.entries(photos)) if (existing[id] !== url) await saveLocalPhoto(id, url);
 }
+
+/** Unlike the best-effort cache, a browser-only restore must confirm the whole write. */
+export async function restoreLocalPhotos(photos: Photos): Promise<void> {
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error("Photo restore aborted"));
+      const store = tx.objectStore(STORE);
+      try {
+        store.clear();
+        for (const [id, url] of Object.entries(photos)) store.put(url, id);
+      } catch (error) {
+        tx.abort();
+        reject(error);
+      }
+    });
+  } finally {
+    db.close();
+  }
+}

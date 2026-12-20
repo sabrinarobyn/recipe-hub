@@ -185,6 +185,14 @@ resets the database to an earlier migration to check the move to records, then m
 
 Without those two variables the app builds exactly as before, saving to the browser.
 
+**The live site's Supabase project** is `recipe-hub` (ref `ioqezqoopfhdmqaxzajo`, region eu-west-1)
+in the `sabrinarobyn` Supabase organization, moved there on 20 Dec 2026 from the older project
+`foapnziovufaqagkumrf`. Its migration history matches the file names in `supabase/migrations/`, so
+`npx supabase link --project-ref ioqezqoopfhdmqaxzajo` followed by `npx supabase db push` applies
+only new migrations. Steps 2 to 4 above are dashboard settings and must be set on this project too.
+The keep-alive workflow's `SUPABASE_URL` and `SUPABASE_KEY` secrets hold the same two values as
+Vercel's `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+
 #### When sign-in codes don't arrive
 
 The sign-in screen says what went wrong, and the browser console has Supabase's own answer. In
@@ -200,6 +208,9 @@ Supabase, **Logs → Auth** shows each request.
   `supabase/seed-admin.example.sql` for the first admin.
 - Nothing works at all: a free Supabase project pauses after a week without use. Restore it from the
   Supabase dashboard.
+- Every attempt hangs for about 10 seconds even with custom SMTP on: Supabase can't connect to the
+  sender. Check the host and port (Gmail: `smtp.gmail.com`, `465`). A wrong password fails at once
+  instead.
 
 ### Publishing on GitHub Pages
 

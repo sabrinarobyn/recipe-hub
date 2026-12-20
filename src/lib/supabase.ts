@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Book, Personal, RemoteStore } from "./storage";
-import { normalize, pickPersonal, stableStringify } from "./storage";
+import type { Book, RemoteStore } from "./storage";
+import { personalStore } from "./personal";
+import { memberKey, stableStringify } from "./storage";
 import type { Profile } from "./profiles";
 import type { Review, ReviewPhoto } from "./kitchen";
 import { authorsFromRecords, editsFromRecords, recordChanges, type RecipeAuthors, type RecipeEdits, type RecipeRecord } from "./recipeRecords";
@@ -341,8 +342,8 @@ export async function writeRecipeRecords(
   }
 }
 
-export async function connectSupabase(account: Account): Promise<RemoteStore> {
-  const sb = await getClient();
+export async function connectSupabase(account: Account, client?: SupabaseClient): Promise<RemoteStore> {
+  const sb = client ?? await getClient();
   const canEdit = account.role === "admin" || account.role === "editor";
   let catalog: Record<string, unknown> | undefined;
   /** The recipe records as last saved or heard about, as edits, and their Authors. */
@@ -417,6 +418,7 @@ export async function connectSupabase(account: Account): Promise<RemoteStore> {
   }
 
   return {
+    memberKey: memberKey("supabase", account.userId),
     canEditBook: canEdit,
     canAddRecipes: account.role != null,
     isOwner: account.role === "admin",
@@ -479,21 +481,27 @@ export async function connectSupabase(account: Account): Promise<RemoteStore> {
         .subscribe();
       return () => void sb.removeChannel(channel);
     },
-    async loadPersonal() {
-      const { data, error } = await sb.from("personal").select("body").eq("user_id", account.userId).maybeSingle();
-      if (error) throw error;
-      if (!data) return null;
-      const d = normalize({ v: 1, ...(data.body as object) });
-      if (!d) return null;
-      const p = pickPersonal(d);
-      written.personal = stableStringify(p);
-      return p;
-    },
-    savePersonal(p: Personal) {
-      return write("personal", stableStringify(p), () =>
-        sb.from("personal").upsert({ user_id: account.userId, body: p, updated_at: new Date().toISOString() }),
-      );
-    },
+    ...personalStore(
+      async () => {
+        const { data, error } = await sb.from("personal").select("body, updated_at").eq("user_id", account.userId).maybeSingle();
+        if (error) throw error;
+        return data && { body: data.body, version: data.updated_at };
+      },
+      async (body, version) => {
+        // Always advance the version, including rapid writes and devices with different clocks.
+        const updated_at = new Date(Math.max(Date.now(), version ? Date.parse(version) + 1 : 0)).toISOString();
+        if (version === null) {
+          const { error } = await sb.from("personal").insert({ user_id: account.userId, body, updated_at });
+          if (error?.code === "23505") return false; // Another device created the row first.
+          if (error) throw error;
+          return true;
+        }
+        const { data, error } = await sb.from("personal").update({ body, updated_at })
+          .eq("user_id", account.userId).eq("updated_at", version).select("user_id");
+        if (error) throw error;
+        return data.length > 0;
+      },
+    ),
     loadPhotos,
     setPhoto(recipeId, dataUrl) {
       const name = `photo:${recipeId}`;
