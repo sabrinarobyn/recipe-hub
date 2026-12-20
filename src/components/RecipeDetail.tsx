@@ -1,3 +1,4 @@
+import { LAPTOP, useMedia } from "../lib/useMedia";
 import { useState, type ReactNode } from "react";
 import type { Open } from "../App";
 import { buildShoppingList, lineCost, offerFor, shoppingEstimate, STORE_NAMES, usageEstimate } from "../lib/costing";
@@ -19,6 +20,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
   const nutrition = useNutrition();
   const reviews = useReviews();
   const [scale, setScale] = useState(1);
+  const wide = useMedia(LAPTOP);
   const recipe = catalog.recipes.get(id);
   if (!recipe) return null;
   const n = nutrition.get(id)!;
@@ -47,6 +49,33 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
   const headingId = `recipe-title-${id}`;
   const scaled = (v: number) => v * scale;
   const reviewSummary = reviews.enabled ? reviews.summaries.get(id) : undefined;
+
+  const stats = (
+  <div className="rc-stats">
+    <div className="rc-stat" style={{ background: "var(--sky)" }}>
+      <span>Cost · {STORE_NAMES[store]}</span>
+      <strong>{rand(used)}</strong>
+    </div>
+    <div className="rc-stat" style={{ background: "var(--lime)" }}>
+      <span>{n.perServing ? "A serving" : "Whole recipe"}</span>
+      <strong>{kcal((n.perServing ?? n.total).kcal)}</strong>
+    </div>
+    {reviewSummary ? (
+      <div className="rc-stat rc-stat-dark" style={{ background: "var(--olive)" }}>
+        <span>Rated</span>
+        <strong>{formatStars(reviewSummary.average)} of 5</strong>
+      </div>
+    ) : (
+      n.servings &&
+      n.servings > 1 && (
+        <div className="rc-stat rc-stat-dark" style={{ background: "var(--olive)" }}>
+          <span>Per serving</span>
+          <strong>{rand(used == null ? null : used / (n.servings * scale))}</strong>
+        </div>
+      )
+    )}
+  </div>
+  );
 
   return (
     <Modal
@@ -85,9 +114,11 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
               </button>
             </>
           )}
-          <button className="rc-add" onClick={() => open.addToPlan(id, undefined, scale)}>
-            Add to week
-          </button>
+          {!wide && (
+            <button className="rc-add" onClick={() => open.addToPlan(id, undefined, scale)}>
+              Add to week
+            </button>
+          )}
         </>
       }
     >
@@ -104,37 +135,16 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
           {recipe.category}
           {recipe.yield ? ` · ${recipe.yield}` : ""}
         </p>
+        {wide && stats}
         <span className="rc-dish" aria-hidden="true">
           <Thumb recipe={recipe} />
         </span>
       </div>
 
       <div className="rc-sheet">
-        <div className="rc-stats">
-          <div className="rc-stat" style={{ background: "var(--sky)" }}>
-            <span>Cost · {STORE_NAMES[store]}</span>
-            <strong>{rand(used)}</strong>
-          </div>
-          <div className="rc-stat" style={{ background: "var(--lime)" }}>
-            <span>{n.perServing ? "A serving" : "Whole recipe"}</span>
-            <strong>{kcal((n.perServing ?? n.total).kcal)}</strong>
-          </div>
-          {reviewSummary ? (
-            <div className="rc-stat rc-stat-dark" style={{ background: "var(--olive)" }}>
-              <span>Rated</span>
-              <strong>{formatStars(reviewSummary.average)} of 5</strong>
-            </div>
-          ) : (
-            n.servings &&
-            n.servings > 1 && (
-              <div className="rc-stat rc-stat-dark" style={{ background: "var(--olive)" }}>
-                <span>Per serving</span>
-                <strong>{rand(used == null ? null : used / (n.servings * scale))}</strong>
-              </div>
-            )
-          )}
-        </div>
+        {!wide && stats}
 
+        <section className="rc-col rc-col-ingredients" aria-label="Ingredients">
         <div className="rc-for">
           <h3>{n.servings ? `For ${fmtServings(n.servings * scale)}` : `Making ×${fmtServings(scale)}`}</h3>
           <BatchStepper value={scale} onChange={setScale} />
@@ -152,13 +162,21 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
             {Math.round(scaled(n.total.kcal))} kcal · {rand(used)}
           </span>
         </p>
+        {wide && (
+          <button className="rc-add rc-add-inline" onClick={() => open.addToPlan(id, undefined, scale)}>
+            Add to week
+          </button>
+        )}
+        </section>
 
         {recipe.notes && (
-          <div className="rc-step" style={{ background: "var(--sky)" }}>
+          <section className="rc-col rc-col-method rc-step" style={{ background: "var(--sky)" }} aria-label="Method">
             <h3>Method</h3>
             <p>{recipe.notes}</p>
-          </div>
+          </section>
         )}
+
+        <div className="rc-more">
 
         <div className="rc-meta">
           {account ? (
@@ -237,6 +255,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
             .
           </p>
         )}
+        </div>
       </div>
     </Modal>
   );

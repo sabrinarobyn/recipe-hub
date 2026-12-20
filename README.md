@@ -22,6 +22,9 @@ a researched Checkers equivalent (checkers.co.za, 8 October 2026) so you can com
 - **Prices**: edit any shelf or regular price inline and every recipe, plan and list updates
   straight away. Switch between shelf prices (with promotions) and regular prices. Add or edit
   products, or do a bulk update: **Export CSV**, change the prices in Excel, then **Import CSV**.
+  On the Supabase site a **daily price check** reads each product's Woolworths and Checkers page
+  every morning and updates the prices; changes over 30% wait at the top of Prices for an editor to
+  accept (`docs/price-check.md`).
 - **New and edited recipes**: add your own meals, or edit, duplicate or delete existing ones. Match
   each ingredient to a Woolworths product and amount; the editor suggests products and guesses
   amounts from the text (e.g. "500 g spinach" or "2 eggs"). A recipe can use another recipe as an
@@ -192,6 +195,7 @@ in the `sabrinarobyn` Supabase organization, moved there on 20 Dec 2026 from the
 only new migrations. Steps 2 to 4 above are dashboard settings and must be set on this project too.
 The keep-alive workflow's `SUPABASE_URL` and `SUPABASE_KEY` secrets hold the same two values as
 Vercel's `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+The daily price check (`docs/price-check.md`) also needs a `SUPABASE_SECRET_KEY` secret.
 
 #### When sign-in codes don't arrive
 
@@ -211,6 +215,28 @@ Supabase, **Logs → Auth** shows each request.
 - Every attempt hangs for about 10 seconds even with custom SMTP on: Supabase can't connect to the
   sender. Check the host and port (Gmail: `smtp.gmail.com`, `465`). A wrong password fails at once
   instead.
+
+### Keeping the database awake
+
+Supabase pauses a Free plan project after 7 days without activity, and the site can't sign anyone
+in until it's restored. `.github/workflows/keep-supabase-awake.yml` reads one Recipe id through the
+project's REST API every 3 days, which counts as activity. If the project is already paused or
+can't be reached, the run fails and GitHub emails you; restore the project in the Supabase dashboard,
+then run the workflow again.
+
+To turn it on, in the repository go to **Settings → Secrets and variables → Actions → New repository
+secret** and add:
+
+- `SUPABASE_URL`: the project URL, the same value as `VITE_SUPABASE_URL` (e.g.
+  `https://ioqezqoopfhdmqaxzajo.supabase.co` for the live site).
+- `SUPABASE_KEY`: the publishable key (`sb_publishable_...`), the same value as `VITE_SUPABASE_KEY`.
+  The legacy `anon` key works too. Never use the secret or `service_role` key here.
+
+Then open **Actions → Keep Supabase awake → Run workflow** once to check it: a green run means the
+database answered. The request is read-only, and row-level security means it sees no data.
+
+GitHub turns off scheduled workflows in a public repository after 60 days with no commits; if that
+happens, it emails you and you can turn it back on from the **Actions** tab.
 
 ### Publishing on GitHub Pages
 

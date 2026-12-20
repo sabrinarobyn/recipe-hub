@@ -3369,3 +3369,26 @@ select.input {
   flex-wrap: wrap;
   gap: 4px;
 }
+
+/* ---------- held price changes (Prices tab) ---------- */
+.held-prices ul {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.held-prices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line);
+}
+.held-date {
+  opacity: 0.75;
+}
+.held-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}

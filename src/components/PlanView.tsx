@@ -7,7 +7,9 @@ import { cookMeal, isCooked, uncookMeal, weekNetting } from "../lib/kitchen";
 import { useApp, useNutrition, useSummaries } from "../lib/store";
 import { addMacros, ZERO } from "../lib/nutrition";
 import { kcal, MacroLine } from "./Nutrition";
-import type { PlanEntry } from "../types";
+import type { PlanEntry, Slot } from "../types";
+import { LAPTOP, useMedia } from "../lib/useMedia";
+import { RecipeShelf, WeekBoard } from "./WeekBoard";
 import { defaultSlot, SLOTS } from "./AddToPlan";
 import { BatchStepper, ConfirmButton, Icon, Modal } from "./ui";
 import { Thumb } from "./Photo";
@@ -45,7 +47,8 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
     const n = nutrition.get(recipeId);
     return n ? (n.perServing ?? n.total) : ZERO;
   };
-  const [picking, setPicking] = useState<string | null>(null);
+  const [picking, setPicking] = useState<{ date: string; slot?: Slot } | null>(null);
+  const wide = useMedia(LAPTOP);
   const [editing, setEditing] = useState<PlanEntry | null>(null);
   const days = weekDays(week);
   const end = days[6];
@@ -133,8 +136,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
     );
 
   let colour = 0;
-  return (
-    <section className="view wk">
+  const head = (
       <div className="wk-head">
         <h1>{weekTitle(week)}</h1>
         <WeekSwitch week={week} setWeek={setWeek} />
@@ -147,7 +149,72 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
           {entries.length > 0 && <ConfirmButton onConfirm={clearWeek}>Clear week</ConfirmButton>}
         </div>
       </div>
+  );
+  const emptyNote = entries.length === 0 && (
+    <p className="wk-note">
+      Nothing planned for {weekLabel(week)} yet. {wide ? "Drag a recipe onto a day, or use" : "Tap"} <strong>+</strong>{" "}
+      {wide ? "on a day." : <>on a day, or pick from{" "}
+      <button className="text-link" onClick={() => open.goTo("recipes")}>
+        Recipes
+      </button>
+      .</>}
+    </p>
+  );
+  const estimate = shoppingEstimate(list);
+  const dinners = entries.filter((e) => e.slot === "dinner").length;
+  const otherMeals = entries.length - dinners;
 
+  return (
+    <section className={`view wk${wide ? " wk-wide" : ""}`}>
+      {wide ? (
+        <div className="wk-layout">
+          <div className="wk-board">
+            {head}
+            <WeekBoard
+              days={days}
+              entries={entries}
+              today={t}
+              isCooked={(id) => isCooked(data.pantry, id)}
+              onToggleCooked={toggleCooked}
+              onEdit={setEditing}
+              onPick={(date, slot) => setPicking({ date, slot })}
+              onDropRecipe={(recipeId, date, slot) => {
+                const r = catalog.recipes.get(recipeId);
+                if (!r) return;
+                actions.addToPlan({ id: uid(), date, slot, recipeId, batches: 1 });
+                open.notify(`Added ${r.name} to ${dayName(date, "long")}`);
+              }}
+              onMove={(entryId, date, slot) => {
+                const e = data.plan.find((x) => x.id === entryId);
+                if (!e || (e.date === date && e.slot === slot)) return;
+                actions.updatePlanEntry(entryId, { date, slot });
+                open.notify(`Moved ${catalog.recipes.get(e.recipeId)?.name ?? "meal"} to ${dayName(date, "long")}`);
+              }}
+              perServing={perServing}
+              servingKcal={(id) => serving(id).kcal}
+            />
+            {emptyNote}
+            <div className="wk-total cb-lime">
+              <span className="wk-total-value">{rand(estimate)}</span>
+              <p className="wk-total-text">
+                {list.items.length} {list.items.length === 1 ? "item" : "items"} at {STORE_NAMES[catalog.store ?? "woolworths"]} for{" "}
+                {dinners} {dinners === 1 ? "dinner" : "dinners"}
+                {otherMeals > 0 && `, and ${otherMeals} other ${otherMeals === 1 ? "meal" : "meals"}`}
+                <span className="wk-total-sub">
+                  Value of what you use {rand(weekValue)}
+                  {plannedDays > 0 && ` · ${kcal(weekTotal.kcal / plannedDays)} per person, average day`}
+                </span>
+              </p>
+              <button className="btn btn-primary wk-total-button" onClick={() => open.goTo("list")} disabled={entries.length === 0}>
+                Build shopping list
+              </button>
+            </div>
+          </div>
+          <RecipeShelf onAdd={(id) => open.addToPlan(id)} />
+        </div>
+      ) : (
+        <>
+      {head}
       <ol className="wk-stack">
         {isThisWeek &&
           (() => {
@@ -159,7 +226,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
                   <p className="wk-eyebrow">{longDay(t)}, tonight</p>
                   <div className="wk-empty-row">
                     <h2 className="wk-hero-name">What’s for tonight?</h2>
-                    <AddButton label={`Add a meal to ${dayName(t, "long")}`} onClick={() => setPicking(t)} />
+                    <AddButton label={`Add a meal to ${dayName(t, "long")}`} onClick={() => setPicking({ date: t })} />
                   </div>
                 </li>
               );
@@ -180,7 +247,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
                 </p>
                 <div className="wk-hero-tools">
                   <CookToggle cooked={cooked} name={r.name} onToggle={() => toggleCooked(lead)} withLabel />
-                  <AddButton label={`Add a meal to ${dayName(t, "long")}`} onClick={() => setPicking(t)} small />
+                  <AddButton label={`Add a meal to ${dayName(t, "long")}`} onClick={() => setPicking({ date: t })} small />
                 </div>
                 {dayEntries.length > 1 && <ul className="wk-meals">{mealRows(dayEntries, lead)}</ul>}
                 {dayMacros(dayEntries)}
@@ -205,7 +272,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
                 <div className="wk-row">
                   {dayLabel}
                   <span className="wk-name">What’s for {dayName(d, "long")}?</span>
-                  <AddButton label={`Add a meal to ${dayName(d, "long")}`} onClick={() => setPicking(d)} />
+                  <AddButton label={`Add a meal to ${dayName(d, "long")}`} onClick={() => setPicking({ date: d })} />
                 </div>
               </li>
             );
@@ -233,22 +300,14 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
               <div className="wk-tools">
                 <CookToggle cooked={cooked} name={r.name} onToggle={() => toggleCooked(lead)} />
                 {dayMacros(dayEntries)}
-                <AddButton label={`Add a meal to ${dayName(d, "long")}`} onClick={() => setPicking(d)} small />
+                <AddButton label={`Add a meal to ${dayName(d, "long")}`} onClick={() => setPicking({ date: d })} small />
               </div>
             </li>
           );
         })}
       </ol>
 
-      {entries.length === 0 && (
-        <p className="wk-note">
-          Nothing planned for {weekLabel(week)} yet. Tap <strong>+</strong> on a day, or pick from{" "}
-          <button className="text-link" onClick={() => open.goTo("recipes")}>
-            Recipes
-          </button>
-          .
-        </p>
-      )}
+      {emptyNote}
 
       <div className="wk-summary">
         <div>
@@ -257,7 +316,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
         </div>
         <div>
           <span className="wk-summary-label">Shopping estimate · {STORE_NAMES[catalog.store ?? "woolworths"]}</span>
-          <span className="wk-summary-value">{rand(shoppingEstimate(list))}</span>
+          <span className="wk-summary-value">{rand(estimate)}</span>
         </div>
         <div>
           <span className="wk-summary-label">Value of what you use</span>
@@ -273,16 +332,18 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
           <Icon name="cart" /> Shopping list
         </button>
       </div>
+        </>
+      )}
 
       <PantrySuggestions open={open} week={week} />
 
       {picking && (
         <RecipePicker
-          title={`Add to ${dayName(picking, "long")} ${dayMonth(picking)}`}
+          title={`Add ${picking.slot === "lunch" ? "lunch" : "a meal"} to ${dayName(picking.date, "long")} ${dayMonth(picking.date)}`}
           onClose={() => setPicking(null)}
           onPick={(id) => {
             const r = catalog.recipes.get(id)!;
-            actions.addToPlan({ id: uid(), date: picking, slot: defaultSlot(r.category), recipeId: id, batches: 1 });
+            actions.addToPlan({ id: uid(), date: picking.date, slot: picking.slot ?? defaultSlot(r.category), recipeId: id, batches: 1 });
             open.notify(`Added ${r.name}`);
             setPicking(null);
           }}

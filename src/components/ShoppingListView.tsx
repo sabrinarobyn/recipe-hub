@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { Open } from "../App";
 import { basketTotals, compareStores, shoppingEstimate, usageEstimate, STORE_NAMES, type LooseItem, type ShoppingItem } from "../lib/costing";
-import { addDays, today, weekLabel } from "../lib/dates";
+import { addDays, dayName, today, weekLabel } from "../lib/dates";
+import { LAPTOP, useMedia } from "../lib/useMedia";
 import { tickGot, untickGot, untickWeek, weekNetting } from "../lib/kitchen";
 import { packLabel, qty, rand, shortDate, uid } from "../lib/format";
 import { toCsv } from "../lib/csv";
@@ -27,6 +28,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
   const visible = new Set(wl.extras.map((extra) => extra.id));
   for (const item of list.items) if (!item.needsNewTick && !item.coveredByPantry) visible.add(item.product.key);
   const got = new Set(wl.got.filter((key) => visible.has(key)));
+  const wide = useMedia(LAPTOP);
   const [extraText, setExtraText] = useState("");
   const [extraPrice, setExtraPrice] = useState<number | null>(null);
 
@@ -190,7 +192,22 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
         )}
       </div>
 
-      {!details && (
+      {!details && wide && (
+        <ShoppingBoard
+          sections={sections}
+          got={got}
+          entries={entries}
+          estimate={estimate}
+          remaining={remaining}
+          inTrolley={got.size}
+          weekTitle={weekLabel(week)}
+          extras={wl.extras}
+          extraCost={totals.extraCost}
+          extraForm={extraForm}
+          onToggle={toggleGot}
+        />
+      )}
+      {!details && !wide && (
         <div className="cb-stack">
           {sections.map(([section, items], i) => {
             const sectionCost = items.reduce<number | null>(
@@ -511,6 +528,157 @@ function LooseSection({ title, hint, items, open, warn }: { title: string; hint:
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+type Entry = { id: string; date: string; recipeId: string };
+
+/**
+ * Shopping on laptop: the total and progress in an olive block, then each shop section as a colour
+ * block of rows that show the pack, the days it's for and the price. Tapping a row ticks it Got.
+ */
+function ShoppingBoard({
+  sections,
+  got,
+  entries,
+  estimate,
+  remaining,
+  inTrolley,
+  weekTitle,
+  extras,
+  extraCost,
+  extraForm,
+  onToggle,
+}: {
+  sections: [string, ShoppingItem[]][];
+  got: Set<string>;
+  entries: Entry[];
+  estimate: number | null;
+  remaining: number;
+  inTrolley: number;
+  weekTitle: string;
+  extras: { id: string; text: string; price: number | null }[];
+  extraCost: number | null;
+  extraForm: ReactNode;
+  onToggle: (key: string) => void;
+}) {
+  const daysFor = (item: ShoppingItem) => {
+    const ids = new Set(item.uses.map((u) => u.recipeId));
+    const dates = [...new Set(entries.filter((e) => ids.has(e.recipeId)).map((e) => e.date))].sort();
+    if (dates.length === 0) return "";
+    if (dates.length === 7) return "all week";
+    return `for ${dates.map((d) => dayName(d)).join(", ")}`;
+  };
+  // Put each section in the shorter column; the left column's rows sit two to a line.
+  const left: [string, ShoppingItem[]][] = [];
+  const right: [string, ShoppingItem[]][] = [];
+  let lh = 3;
+  let rh = 0;
+  for (const sec of [...sections].sort((a, b) => b[1].length - a[1].length)) {
+    const asLeft = lh + 1.2 + Math.ceil(sec[1].length / 2);
+    const asRight = rh + 1.2 + sec[1].length;
+    if (asLeft <= asRight) {
+      left.push(sec);
+      lh = asLeft;
+    } else {
+      right.push(sec);
+      rh = asRight;
+    }
+  }
+  const total = remaining + inTrolley;
+  const aisle = ([section, items]: [string, ShoppingItem[]], colour: string, twoUp: boolean) => {
+    const cost = items.reduce<number | null>((sum, item) => (sum == null || item.cost == null ? null : sum + item.cost), 0);
+    return (
+      <section key={section} className={`sh-block${twoUp ? " two-up" : ""}`} style={{ background: colour }} aria-label={section}>
+        <div className="sh-block-head">
+          <h2>{section}</h2>
+          <span className="num">{rand(cost)}</span>
+        </div>
+        <ul className="sh-rows">
+          {items.map((item) => {
+            const k = item.product.key;
+            const isCovered = item.coveredByPantry;
+            const isGot = got.has(k) && !isCovered;
+            const pack = item.offer.packSize ? packLabel(item.offer.packSize, item.product.unit) : "";
+            const sub = [item.packs != null && item.packs > 1 ? `${item.packs} × ${pack}` : pack, daysFor(item)].filter(Boolean).join(", ");
+            return (
+              <li key={k}>
+                <button
+                  className={`sh-row${isGot ? " is-got" : ""}${isCovered ? " is-covered" : ""}`}
+                  aria-pressed={isCovered ? undefined : isGot}
+                  disabled={isCovered}
+                  onClick={() => onToggle(k)}
+                  title={isCovered ? "Covered by your Pantry" : isGot ? "Got: click to untick" : "Click when it's in the trolley"}
+                >
+                  <span className="sh-row-mark" aria-hidden="true">
+                    {isGot ? <Icon name="check" size={20} /> : item.offer.name.trim().charAt(0).toUpperCase()}
+                  </span>
+                  <span className="sh-row-text">
+                    <span className="sh-row-name">{item.offer.name}</span>
+                    <span className="sh-row-sub">{sub}</span>
+                  </span>
+                  <span className="sh-row-price num">{isCovered ? "In Pantry" : rand(item.cost)}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  };
+  return (
+    <div className="sh-board">
+      <div className="sh-col sh-col-main">
+        <div className="sh-progress cb-olive">
+          <span className="sh-progress-total num">{rand(estimate)}</span>
+          <div className="sh-progress-text">
+            <p>
+              {remaining === 0 ? "All ticked off" : `${remaining} to go`}, {inTrolley} in the trolley
+              <br />
+              From your plan, {weekTitle}
+            </p>
+            <div
+              className="sh-progress-bar"
+              role="progressbar"
+              aria-label="In the trolley"
+              aria-valuemin={0}
+              aria-valuemax={total}
+              aria-valuenow={inTrolley}
+            >
+              <span style={{ width: `${total ? (inTrolley / total) * 100 : 0}%` }} />
+            </div>
+          </div>
+        </div>
+        {left.map((sec, i) => aisle(sec, SECTION_COLOURS[i % SECTION_COLOURS.length], true))}
+      </div>
+      <div className="sh-col">
+        {right.map((sec, i) => aisle(sec, SECTION_COLOURS[(i + 1) % SECTION_COLOURS.length], false))}
+        <section className="sh-block" style={{ background: SECTION_COLOURS[(right.length + 1) % SECTION_COLOURS.length] }} aria-label="Extras">
+          <div className="sh-block-head">
+            <h2>Extras</h2>
+            {extras.length > 0 && <span className="num">{rand(extraCost)}</span>}
+          </div>
+          {extras.length > 0 && (
+            <ul className="sh-rows">
+              {extras.map((x) => (
+                <li key={x.id}>
+                  <button className={`sh-row${got.has(x.id) ? " is-got" : ""}`} aria-pressed={got.has(x.id)} onClick={() => onToggle(x.id)}>
+                    <span className="sh-row-mark" aria-hidden="true">
+                      {got.has(x.id) ? <Icon name="check" size={20} /> : x.text.trim().charAt(0).toUpperCase()}
+                    </span>
+                    <span className="sh-row-text">
+                      <span className="sh-row-name">{x.text}</span>
+                    </span>
+                    <span className="sh-row-price num">{x.price != null ? rand(x.price) : ""}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {extraForm}
+        </section>
+      </div>
     </div>
   );
 }
