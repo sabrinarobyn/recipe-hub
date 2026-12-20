@@ -8,16 +8,20 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
+# A main deployment should never cancel checks on an unrelated PR.
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
+    name: ${{ matrix.check }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [typecheck, test, build, 'build:single']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -25,16 +29,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run build
+      - run: npm run ${{ matrix.check }}
       - uses: actions/upload-pages-artifact@v5
-        if: github.event_name != 'pull_request'
+        if: matrix.check == 'build' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
           path: dist
 
   deploy:
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: build
+    permissions:
+      pages: write
+      id-token: write
     runs-on: ubuntu-latest
     environment:
       name: github-pages

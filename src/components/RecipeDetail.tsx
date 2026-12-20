@@ -1,9 +1,9 @@
 import { LAPTOP, useMedia } from "../lib/useMedia";
 import { useState, type ReactNode } from "react";
 import type { Open } from "../App";
-import { lineCost, offerFor, STORE_NAMES, summarizeRecipe } from "../lib/costing";
+import { buildShoppingList, lineCost, offerFor, shoppingEstimate, STORE_NAMES, usageEstimate } from "../lib/costing";
 import { qty, rand, slugify, uid } from "../lib/format";
-import { editState, seedRecipeIds, useApp, useNutrition, useSummaries } from "../lib/store";
+import { editState, seedRecipeIds, useApp, useNutrition } from "../lib/store";
 import { productMacros } from "../lib/nutrition";
 import { NutritionPanel } from "./Nutrition";
 import type { IngredientLine } from "../types";
@@ -17,18 +17,21 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
   const { catalog, data, actions, photos, canEditBook, canEditRecipe, canSetMainPhoto, authorOf, account } = useApp();
   const canEdit = canEditRecipe(id);
   const author = authorOf(id);
-  const summaries = useSummaries();
   const nutrition = useNutrition();
   const reviews = useReviews();
   const [scale, setScale] = useState(1);
+  const wide = useMedia(LAPTOP);
   const recipe = catalog.recipes.get(id);
   if (!recipe) return null;
-  const s = summaries.get(id)!;
   const n = nutrition.get(id)!;
   const store = catalog.store ?? "woolworths";
-  const atStore = (st: "woolworths" | "checkers") => summarizeRecipe(recipe, { ...catalog, store: st });
-  const ww = atStore("woolworths");
-  const ck = atStore("checkers");
+  // Scale ingredients before rounding to packs. From-scratch costs ignore Pantry stock.
+  const atStore = (store: "woolworths" | "checkers") => {
+    const list = buildShoppingList([{ recipeId: id, batches: scale }], { ...catalog, store });
+    return { used: usageEstimate(list), shop: shoppingEstimate(list) };
+  };
+  const costs = { woolworths: atStore("woolworths"), checkers: atStore("checkers") };
+  const { used } = costs[store];
   const state = editState(data.recipeEdits, seedRecipeIds, id);
   const usedBy = catalog.recipeList.filter((r) => r.lines.some((l) => l.kind === "recipe" && l.recipeId === id));
 
@@ -43,7 +46,6 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
     open.recipe(newId);
   };
 
-  const wide = useMedia(LAPTOP);
   const headingId = `recipe-title-${id}`;
   const scaled = (v: number) => v * scale;
   const reviewSummary = reviews.enabled ? reviews.summaries.get(id) : undefined;
@@ -52,7 +54,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
   <div className="rc-stats">
     <div className="rc-stat" style={{ background: "var(--sky)" }}>
       <span>Cost · {STORE_NAMES[store]}</span>
-      <strong>{rand(s.perMake == null ? null : scaled(s.perMake))}</strong>
+      <strong>{rand(used)}</strong>
     </div>
     <div className="rc-stat" style={{ background: "var(--lime)" }}>
       <span>{n.perServing ? "A serving" : "Whole recipe"}</span>
@@ -68,7 +70,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
       n.servings > 1 && (
         <div className="rc-stat rc-stat-dark" style={{ background: "var(--olive)" }}>
           <span>Per serving</span>
-          <strong>{rand(s.perMake == null ? null : s.perMake / n.servings)}</strong>
+          <strong>{rand(used == null ? null : used / (n.servings * scale))}</strong>
         </div>
       )
     )}
@@ -157,7 +159,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
         <p className="rc-total">
           <span>Whole recipe{scale !== 1 ? ` ×${fmtServings(scale)}` : ""}</span>
           <span className="num">
-            {Math.round(scaled(n.total.kcal))} kcal · {rand(s.perMake == null ? null : scaled(s.perMake))}
+            {Math.round(scaled(n.total.kcal))} kcal · {rand(used)}
           </span>
         </p>
         {wide && (
@@ -199,18 +201,18 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
 
         <div className="rc-costs" aria-label="Cost at each store">
           {(["woolworths", "checkers"] as const).map((st, i) => {
-            const v = st === "woolworths" ? ww : ck;
-            const other = st === "woolworths" ? ck : ww;
-            const cheaper = v.perMake != null && other.perMake != null && other.perMake - v.perMake >= 0.5;
+            const v = costs[st];
+            const other = costs[st === "woolworths" ? "checkers" : "woolworths"];
+            const cheaper = v.used != null && other.used != null && other.used - v.used >= 0.5;
             return (
               <div key={st} className={`rc-store${st === store ? " is-current" : ""}`} style={{ background: i === 0 ? "var(--sand)" : "var(--pink)" }}>
                 <span className="rc-store-name">
                   {STORE_NAMES[st]}
                   {st === store && " · your store"}
                 </span>
-                <strong className="num">{rand(v.perMake == null ? null : scaled(v.perMake))}</strong>
-                <span>a make, only the share of each pack used</span>
-                <span className="num">{rand(v.shop == null ? null : scaled(v.shop))} from scratch, in full packs</span>
+                <strong className="num">{rand(v.used)}</strong>
+                <span>for the amount used</span>
+                <span className="num">{rand(v.shop)} from scratch, in full packs</span>
                 {cheaper && <span className="rc-cheaper">Cheaper</span>}
               </div>
             );

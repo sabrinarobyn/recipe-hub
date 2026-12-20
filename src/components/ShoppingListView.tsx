@@ -142,7 +142,8 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
     </form>
   );
 
-  if (entries.length === 0) {
+  const hasMeals = entries.length > 0;
+  if (!hasMeals && wl.extras.length === 0) {
     return (
       <section className="view sh">
         <div className="sh-head">
@@ -150,11 +151,15 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
         </div>
         <WeekSwitch week={week} setWeek={setWeek} />
         <div className="sh-empty">
-          <p>Plan some meals for {weekLabel(week)} and your costed shopping list appears here.</p>
+          <p>Plan meals for {weekLabel(week)} or start your shopping list with extras.</p>
           <button className="cb-pill on" onClick={() => open.goTo("plan")}>
             Go to the week
           </button>
         </div>
+        <section className="sh-aisle" style={{ background: SECTION_COLOURS[0] }} aria-label="Extras">
+          <h2>Extras</h2>
+          {extraForm}
+        </section>
       </section>
     );
   }
@@ -181,7 +186,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
           <Icon name="download" /> CSV
         </button>
         {got.size > 0 && (
-          <button className="cb-pill" onClick={() => actions.updateListAndPantry(week, (l, history) => [{ ...l, got: [] }, untickWeek(history, week)])}>
+          <button className="cb-pill" onClick={untickAll}>
             Untick all
           </button>
         )}
@@ -264,10 +269,12 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
             {STORE_NAMES[store]} · {weekLabel(week)}
           </p>
           <dl>
-            <div>
-              <dt>{toBuy.length} products, full packs</dt>
-              <dd>{rand(shoppingEstimate(list))}</dd>
-            </div>
+            {hasMeals && (
+              <div>
+                <dt>{toBuy.length} products, full packs</dt>
+                <dd>{rand(shoppingEstimate(list))}</dd>
+              </div>
+            )}
             {fromPantry > 0 && (
               <div>
                 <dt>From your Pantry</dt>
@@ -287,47 +294,55 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
             <span>To spend</span>
             <span>{rand(estimate)}</span>
           </div>
-          <p className="receipt-note">
-            {used != null && <>The recipes use about {rand(used)} of this. </>}Whatever you tick Got goes into your Pantry.
-          </p>
-          <div className="compare">
-            <p className="compare-title">Same list at each store</p>
-            <dl>
-              <div className={store === "woolworths" ? "is-current" : ""}>
-                <dt>Woolworths</dt>
-                <dd>{rand(totals.woolworths)}</dd>
-              </div>
-              <div className={store === "checkers" ? "is-current" : ""}>
-                <dt>
-                  Checkers
-                  {notAtCheckers > 0 && <span className="compare-note"> ({notAtCheckers} at Woolworths price)</span>}
-                </dt>
-                <dd>{rand(totals.checkers)}</dd>
-              </div>
-              {totals.split != null && (
-                <div className="compare-split">
-                  <dt>
-                    Cheapest of each
-                    <span className="compare-note"> ({comparison.splitCheckers} from Checkers)</span>
-                  </dt>
-                  <dd>{rand(totals.split)}</dd>
-                </div>
-              )}
-            </dl>
-            {totals.split == null && (
-              <p className="receipt-note">Some prices are missing. A dash means the full cost is unknown.</p>
-            )}
-            {totals.woolworths != null && totals.checkers != null && Math.abs(totals.woolworths - totals.checkers) >= 1 && (
-              <p className="compare-verdict">
-                {totals.checkers < totals.woolworths ? "Checkers" : "Woolworths"} is {rand(Math.abs(totals.woolworths - totals.checkers))} cheaper for this list.
+          {hasMeals ? (
+            <>
+              <p className="receipt-note">
+                {used != null && <>The recipes use about {rand(used)} of this. </>}Ticking a product adds it to your Pantry. Extras stay out.
               </p>
-            )}
-          </div>
-          <p className="receipt-note">
-            {catalog.basis === "today" ? "Shelf prices incl. promotions" : "Regular prices (no promotions)"}. Woolworths prices from{" "}
-            woolworths.co.za, {shortDate(seed.pricesCaptured)}; Checkers prices from checkers.co.za listings,{" "}
-            {shortDate(seed.checkersCaptured ?? seed.pricesCaptured)}, unless you've updated them.
-          </p>
+              <div className="compare">
+                <p className="compare-title">Same list at each store</p>
+                <dl>
+                  <div className={store === "woolworths" ? "is-current" : ""}>
+                    <dt>Woolworths</dt>
+                    <dd>{rand(totals.woolworths)}</dd>
+                  </div>
+                  <div className={store === "checkers" ? "is-current" : ""}>
+                    <dt>
+                      Checkers
+                      {notAtCheckers > 0 && <span className="compare-note"> ({notAtCheckers} at Woolworths price)</span>}
+                    </dt>
+                    <dd>{rand(totals.checkers)}</dd>
+                  </div>
+                  {totals.split != null && (
+                    <div className="compare-split">
+                      <dt>
+                        Cheapest of each
+                        <span className="compare-note"> ({comparison.splitCheckers} from Checkers)</span>
+                      </dt>
+                      <dd>{rand(totals.split)}</dd>
+                    </div>
+                  )}
+                </dl>
+                {totals.split == null && (
+                  <p className="receipt-note">Some prices are missing. A dash means the full cost is unknown.</p>
+                )}
+                {totals.woolworths != null && totals.checkers != null && Math.abs(totals.woolworths - totals.checkers) >= 1 && (
+                  <p className="compare-verdict">
+                    {totals.checkers < totals.woolworths ? "Checkers" : "Woolworths"} is {rand(Math.abs(totals.woolworths - totals.checkers))} cheaper for this list.
+                  </p>
+                )}
+              </div>
+              <p className="receipt-note">
+                {catalog.basis === "today" ? "Shelf prices incl. promotions" : "Regular prices (no promotions)"}. Woolworths prices from{" "}
+                woolworths.co.za, {shortDate(seed.pricesCaptured)}; Checkers prices from checkers.co.za listings,{" "}
+                {shortDate(seed.checkersCaptured ?? seed.pricesCaptured)}, unless you've updated them.
+              </p>
+            </>
+          ) : (
+            <p className="receipt-note">
+              {estimate == null && "Add a price for every extra to see the total. "}Ticking extras leaves your Pantry unchanged.
+            </p>
+          )}
           <p className="receipt-progress">
             {remaining === 0 ? "All ticked off" : `${remaining} left to pick up`}
             {got.size > 0 && (
@@ -432,7 +447,11 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
                     <button
                       className="icon-btn"
                       aria-label={`Remove ${x.text}`}
-                      onClick={() => actions.updateList(week, (l) => ({ ...l, extras: l.extras.filter((e) => e.id !== x.id) }))}
+                      onClick={() => actions.updateList(week, (l) => ({
+                        ...l,
+                        extras: l.extras.filter((e) => e.id !== x.id),
+                        got: l.got.filter((key) => key !== x.id),
+                      }))}
                     >
                       <Icon name="close" size={16} />
                     </button>
