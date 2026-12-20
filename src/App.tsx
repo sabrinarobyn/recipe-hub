@@ -34,7 +34,7 @@ function tabFromHash(): Tab {
 export type Open = {
   recipe: (id: string) => void;
   editRecipe: (recipe: Recipe | "new") => void;
-  addToPlan: (recipeId: string, date?: string) => void;
+  addToPlan: (recipeId: string, date?: string, batches?: number) => void;
   notify: (msg: string) => void;
   goTo: (tab: Tab) => void;
 };
@@ -45,7 +45,7 @@ export default function App() {
   const [week, setWeek] = useState(() => weekStart(today()));
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Recipe | "new" | null>(null);
-  const [planning, setPlanning] = useState<{ recipeId: string; date?: string } | null>(null);
+  const [planning, setPlanning] = useState<{ recipeId: string; date?: string; batches?: number } | null>(null);
   const [settings, setSettings] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const profiles = useProfiles();
@@ -75,7 +75,7 @@ export default function App() {
       setDetailId(null);
       setEditing(r);
     },
-    addToPlan: (recipeId, date) => setPlanning({ recipeId, date }),
+    addToPlan: (recipeId, date, batches) => setPlanning({ recipeId, date, batches }),
     notify,
     goTo,
   };
@@ -156,6 +156,7 @@ export default function App() {
         <AddToPlan
           recipeId={planning.recipeId}
           initialDate={planning.date}
+          initialBatches={planning.batches}
           week={week}
           onClose={() => setPlanning(null)}
           onAdded={(msg) => {
