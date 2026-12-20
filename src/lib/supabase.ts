@@ -542,3 +542,35 @@ export async function connectSupabase(account: Account, client?: SupabaseClient)
     },
   };
 }
+
+/** A price change the daily Price Check held because it moved more than 30% (scripts/update-prices.ts). */
+export interface HeldPrice {
+  product_key: string;
+  store: "woolworths" | "checkers";
+  today: number;
+  regular: number;
+  was_today: number | null;
+  was_regular: number | null;
+  link: string;
+  found_on: string;
+  dismissed: boolean;
+}
+
+export async function loadHeldPrices(): Promise<HeldPrice[]> {
+  const sb = await getClient();
+  const { data, error } = await sb.from("price_holds").select("*").eq("dismissed", false).order("found_on");
+  if (error) throw error;
+  return (data as HeldPrice[]).map((h) => ({ ...h, today: Number(h.today), regular: Number(h.regular) }));
+}
+
+/**
+ * Accepting removes the hold (the Editor's app saves the price into the catalogue). Dismissing
+ * keeps it, marked, so the Price Check doesn't hold the same price again.
+ */
+export async function resolveHeldPrice(h: Pick<HeldPrice, "product_key" | "store">, accept: boolean): Promise<void> {
+  const sb = await getClient();
+  const rows = sb.from("price_holds");
+  const query = accept ? rows.delete() : rows.update({ dismissed: true });
+  const { error } = await query.eq("product_key", h.product_key).eq("store", h.store);
+  if (error) throw error;
+}

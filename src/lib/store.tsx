@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import seedJson from "../data/seed.json";
+import { withPrice, type FoundPrice, type PriceStore } from "./priceCheck";
 import type { PlanEntry, Product, Recipe, Seed, StoreId, UserData, WeekList } from "../types";
 import { summarizeRecipe, type Catalog } from "./costing";
 import { recipeNutrition } from "./nutrition";
@@ -405,6 +406,13 @@ function useAppDataInternal(account: Account | null) {
           if (!current?.checkers) return d;
           const checkers = { ...current.checkers, price: value, updated: date };
           return { ...d, productEdits: { ...d.productEdits, [key]: { ...current, checkers } } };
+        }, "book"),
+      /** Saves prices a store's product page showed (a held Price Check result an Editor accepted). */
+      applyStorePrice: (key: string, store: PriceStore, price: FoundPrice, date: string) =>
+        update((d) => {
+          const current = buildCatalog(d).products.get(key);
+          if (!current) return d;
+          return { ...d, productEdits: { ...d.productEdits, [key]: withPrice(current, store, price, date) } };
         }, "book"),
       deleteProduct: (key: string) => update((d) => ({ ...d, productEdits: { ...d.productEdits, [key]: null } }), "book"),
       resetProduct: (key: string) =>
