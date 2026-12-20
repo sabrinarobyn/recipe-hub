@@ -1,0 +1,286 @@
+/* Colour blocks: the redesign's foundation.
+   Full blocks of flat colour with navy text; white text only on olive and navy. No shadows or
+   gradients. Gabarito 600 for headings, dish names and big numbers; DM Sans for everything else.
+   Loaded after styles.css: it maps the older tokens onto these values so every screen takes the new
+   colours and type now, while each screen is rebuilt in turn. Dark mode keeps its own values until
+   it is designed. */
+:root {
+  --ground: #fbf9f6; /* page background */
+  --navy: #22305e; /* all text, main buttons, tab bar */
+  --pink: #f4b6be;
+  --lime: #dcdd5e; /* also the active tab */
+  --sky: #c9d6f5;
+  --sand: #f3d2a4;
+  --olive: #56602a; /* the only block that takes white text */
+  --white: #ffffff;
+  --neutral: #ece8e1; /* unselected chips, quantity pills */
+  --line-neutral: #c9c3b8; /* empty lunch slot outline */
+  --price-up: #b3243f; /* bars on pink */
+  --price-down: #56602a; /* bars on lime */
+  --navy-muted: #4f5878; /* secondary text: 6.7:1 on ground, 5.7:1 on neutral */
+
+  --font-display: "Gabarito", "Trebuchet MS", sans-serif; /* weight 600 */
+  --font-body: "DM Sans", "Helvetica Neue", Arial, sans-serif;
+  /* Dish names and recipe pages used EB Garamond; the redesign sets them in Gabarito too. */
+  --font-serif: var(--font-display);
+
+  --radius-sheet: 32px; /* stacked day cards, recipe sheet */
+  --radius-block: 28px; /* shopping aisles, price blocks */
+  --radius-card: 24px;
+  --radius-pill: 999px;
+
+  --gap-block: 8px; /* between colour blocks */
+  --gutter-phone: 14px; /* screen edge to block */
+  --tap: 44px; /* smallest touch target */
+  --tabbar-height: 64px;
+  --tabbar-bottom: 18px;
+  /* Space under scrolling content so the floating tab bar never covers it. */
+  --tabbar-clearance: calc(var(--tabbar-height) + var(--tabbar-bottom) + 18px + env(safe-area-inset-bottom, 0px));
+
+  /* Older tokens, mapped onto colour blocks (light mode). */
+  --bg: var(--ground);
+  --surface: var(--white);
+  --surface-2: var(--neutral);
+  --paper: var(--white);
+  --ink: var(--navy);
+  --paper-ink: var(--navy);
+  --heading: var(--navy);
+  --muted: var(--navy-muted);
+  --line: var(--line-neutral);
+  --accent: var(--navy);
+  --accent-hover: #182346;
+  --accent-ink: var(--white);
+  --accent-soft: var(--sky);
+  --highlight: var(--lime);
+  --highlight-ink: var(--navy);
+  --tint-pink: var(--pink);
+  --tint-lime: var(--lime);
+  --tint-sun: var(--sand);
+  --tint-lavender: var(--sky);
+  --tint-sage: var(--neutral);
+  --shadow: none;
+  --radius: var(--radius-card);
+}
+
+/* Dark mode is not designed yet: keep its colours, and only take the new type. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --accent-hover: #ff8f5c;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px rgb(0 0 0 / 0.3);
+  }
+}
+:root[data-theme="dark"] {
+  --accent-hover: #ff8f5c;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 10px 28px rgb(0 0 0 / 0.3);
+}
+
+/* ---------- type ---------- */
+h1,
+h2,
+h3,
+.display,
+.brand-name {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-stretch: normal;
+  text-transform: none;
+  letter-spacing: -0.01em;
+}
+/* Labels, tabs and buttons were condensed capitals; colour blocks uses sentence case. */
+.eyebrow,
+.cost-label,
+.section-title,
+.sub-head,
+.slot-label,
+.badge,
+.ing-table th,
+.receipt-title,
+.compare-title,
+.price-head,
+.cell-label,
+.macro-grid dt,
+.view-head h1,
+.hero .hand-note,
+.recipe-group-title,
+.day-name,
+.auth-wordmark,
+.tab,
+.btn {
+  font-stretch: normal;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.tab,
+.btn {
+  font-family: var(--font-body);
+  font-weight: 600;
+}
+
+/* ---------- focus ---------- */
+/* A ring that shows on every block colour, and in lime on navy. */
+:focus-visible {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+.tabs :focus-visible,
+.btn-primary:focus-visible {
+  outline-color: var(--lime);
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* ---------- building blocks for the rebuilt screens ---------- */
+.cb-block {
+  border-radius: var(--radius-block);
+  padding: 22px 20px;
+  color: var(--navy);
+}
+.cb-sheet {
+  border-radius: var(--radius-sheet);
+}
+.cb-card {
+  border-radius: var(--radius-card);
+}
+.cb-pink {
+  background: var(--pink);
+}
+.cb-lime {
+  background: var(--lime);
+}
+.cb-sky {
+  background: var(--sky);
+}
+.cb-sand {
+  background: var(--sand);
+}
+.cb-white {
+  background: var(--white);
+  box-shadow: inset 0 0 0 2px var(--navy);
+}
+.cb-olive {
+  background: var(--olive);
+  color: var(--white);
+}
+.cb-navy {
+  background: var(--navy);
+  color: var(--white);
+}
+.cb-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-block);
+}
+.cb-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--tap);
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--neutral);
+  color: var(--navy);
+  font: 600 1rem/1.2 var(--font-body);
+}
+.cb-pill[aria-pressed="true"],
+.cb-pill.on {
+  background: var(--navy);
+  color: var(--white);
+}
+.cb-dish {
+  /* A dish photo or illustration: round, and cropped by the edge of its block. */
+  border-radius: 50%;
+  object-fit: cover;
+  aspect-ratio: 1;
+}
+
+/* ---------- top bar (laptop) ---------- */
+.topbar {
+  background: var(--ground);
+  border-bottom: 0;
+}
+.tab {
+  min-height: var(--tap);
+  color: var(--navy);
+}
+.tab:hover {
+  background: var(--neutral);
+  color: var(--navy);
+}
+.tab.active {
+  background: var(--lime);
+  color: var(--navy);
+}
+.tab-count {
+  background: var(--navy);
+  color: var(--white);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tab,
+  :root:not([data-theme="light"]) .tab:hover {
+    color: var(--ink);
+  }
+}
+:root[data-theme="dark"] .tab,
+:root[data-theme="dark"] .tab:hover {
+  color: var(--ink);
+}
+:root[data-theme="dark"] .tab:hover {
+  background: var(--surface-2);
+}
+
+/* ---------- phone tab bar: a floating navy pill ---------- */
+@media (max-width: 760px) {
+  .tabs {
+    left: var(--gutter-phone);
+    right: var(--gutter-phone);
+    bottom: calc(var(--tabbar-bottom) + env(safe-area-inset-bottom, 0px));
+    min-height: var(--tabbar-height);
+    padding: 6px;
+    gap: 2px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--navy);
+  }
+  .tab,
+  .tab:hover {
+    min-height: 52px;
+    padding: 6px 2px;
+    border-radius: var(--radius-pill);
+    background: none;
+    color: var(--white);
+    font-size: 0.72rem;
+    letter-spacing: 0;
+  }
+  .tab.active,
+  .tab.active:hover {
+    background: var(--lime);
+    color: var(--navy);
+  }
+  .tab .tab-count {
+    background: var(--lime);
+    color: var(--navy);
+  }
+  .tab.active .tab-count {
+    background: var(--navy);
+    color: var(--white);
+  }
+  .main {
+    padding-block: 18px var(--tabbar-clearance);
+  }
+}
+@media (max-width: 370px) {
+  .tabs {
+    left: 8px;
+    right: 8px;
+  }
+  .tab,
+  .tab:hover,
+  .tab.active {
+    font-size: 0.64rem;
+  }
+}
