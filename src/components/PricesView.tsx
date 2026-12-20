@@ -4,6 +4,7 @@ import { offerFor, onPromotion, priceOf } from "../lib/costing";
 import { parseCsv, toCsv } from "../lib/csv";
 import { today } from "../lib/dates";
 import { packLabel, rand, shortDate, slugify } from "../lib/format";
+import { priceChecked, validProduct } from "../lib/validation";
 import { saveFile } from "../lib/storage";
 import { editState, seed, seedProductKeys, useApp } from "../lib/store";
 import type { Nutrition, Product, StoreOffer } from "../types";
@@ -104,27 +105,42 @@ export function PricesView({ open }: { open: Open }) {
   };
 
   const importCsv = async (file: File) => {
-    const rows = parseCsv(await file.text());
-    const num = (s: string | undefined) => {
-      if (s == null || s.trim() === "") return undefined;
-      const n = Number(s.replace(/[R\s]/g, "").replace(",", "."));
-      return Number.isFinite(n) ? n : undefined;
+    let skipped = 0;
+    const rows = parseCsv(await file.text(), () => { skipped++; });
+    const num = (cell: string | undefined, currency = false) => {
+      if (!cell?.trim()) return undefined;
+      const value = currency ? cell.trim().replace(/^R\s*/i, "") : cell.trim();
+      // Only a blank cell may take a default. Keep invalid values distinct
+      // from missing prices, including a currency symbol without an amount.
+      if (!/^(?:\d+|\d{1,3}(?:\s\d{3})+)(?:[.,]\d+)?$|^[.,]\d+$/.test(value)) return NaN;
+      const amount = Number(value.replace(/\s/g, "").replace(",", "."));
+      return Number.isFinite(amount) ? amount : NaN;
     };
+    const numbers = (row: Record<string, string>) => ({
+      shelf: num(row["Shelf price (R)"], true),
+      today: num(row["Today's price (R)"], true),
+      regular: num(row["Regular price (R)"], true),
+      pack: num(row["Pack size"]),
+      checkers: num(row["Checkers price (R)"], true),
+      checkersRegular: num(row["Checkers regular (R)"], true),
+      checkersPack: num(row["Checkers pack size"]),
+    });
     let updated = 0;
     let added = 0;
-    let skipped = 0;
     const date = today();
-    const checkersFrom = (row: Record<string, string>, prev: StoreOffer | null | undefined): StoreOffer | null | undefined => {
+    const checkersFrom = (
+      row: Record<string, string>, values: ReturnType<typeof numbers>, prev: StoreOffer | null | undefined,
+    ): StoreOffer | null | undefined => {
       if (!("Checkers price (R)" in row) && !("Checkers product" in row)) return prev;
       const name = row["Checkers product"]?.trim() ?? prev?.name ?? "";
       const match = (["same", "similar", "none"] as const).find((m) => m === row["Checkers match"]?.trim().toLowerCase());
-      const price = num(row["Checkers price (R)"]) ?? null;
+      const price = values.checkers ?? null;
       if (!name && price == null) return prev ?? null;
       const next: StoreOffer = {
         name,
-        packSize: num(row["Checkers pack size"]) ?? null,
+        packSize: values.checkersPack ?? null,
         price,
-        regular: num(row["Checkers regular (R)"]) ?? null,
+        regular: values.checkersRegular ?? null,
         link: row["Checkers link"] ?? prev?.link ?? "",
         match: match ?? (price == null ? "none" : "similar"),
         note: row["Checkers note"] ?? prev?.note ?? "",
@@ -135,49 +151,59 @@ export function PricesView({ open }: { open: Open }) {
     };
     for (const row of rows) {
       const key = row["Key"] || (row["Product"] ? slugify(row["Product"]).replace(/-/g, "_") : "");
-      if (!key) {
+      const checked = priceChecked(row["Price checked"] || date);
+      const values = numbers(row);
+      if (!key || !checked || Object.values(values).some(Number.isNaN)) {
         skipped++;
         continue;
       }
       const existing = catalog.products.get(key);
-      const todayPrice = num(row["Shelf price (R)"] ?? row["Today's price (R)"]);
-      const regular = num(row["Regular price (R)"]);
+      const todayPrice = "Shelf price (R)" in row ? values.shelf : values.today;
+      const regular = values.regular;
+      let next: Product;
       if (existing) {
-        const next: Product = {
+        next = {
           ...existing,
           name: row["Product"] || existing.name,
           section: row["Section"] || existing.section,
-          packSize: num(row["Pack size"]) ?? existing.packSize,
+          packSize: values.pack ?? existing.packSize,
           unit: row["Unit"] || existing.unit,
           today: todayPrice ?? existing.today,
           regular: regular ?? existing.regular,
           link: row["Link"] ?? existing.link,
           note: row["Note"] ?? existing.note,
-          checkers: checkersFrom(row, existing.checkers),
+          checkers: checkersFrom(row, values, existing.checkers),
         };
         const priceChanged = next.today !== existing.today || next.regular !== existing.regular;
-        if (JSON.stringify(next) !== JSON.stringify(existing)) {
-          actions.saveProduct({ ...next, updated: priceChanged ? row["Price checked"] || date : existing.updated });
-          updated++;
-        }
+        if (priceChanged || row["Price checked"]) next.updated = checked;
+        if (JSON.stringify(next) === JSON.stringify(existing)) continue;
       } else if (row["Product"]) {
-        actions.saveProduct({
+        next = {
           key,
           name: row["Product"],
           section: row["Section"] || "Pantry",
-          packSize: num(row["Pack size"]) ?? 1,
+          packSize: values.pack ?? 1,
           unit: row["Unit"] || "ea",
           today: todayPrice ?? null,
           regular: regular ?? todayPrice ?? null,
           link: row["Link"] ?? "",
           note: row["Note"] ?? "",
-          updated: row["Price checked"] || date,
-          checkers: checkersFrom(row, null),
-        });
-        added++;
-      } else skipped++;
+          updated: checked,
+          checkers: checkersFrom(row, values, null),
+        };
+      } else {
+        skipped++;
+        continue;
+      }
+      if (!validProduct(next, key)) {
+        skipped++;
+        continue;
+      }
+      actions.saveProduct(next);
+      if (existing) updated++;
+      else added++;
     }
-    open.notify(`Updated ${updated} product${updated === 1 ? "" : "s"}, added ${added}${skipped ? `, skipped ${skipped} rows` : ""}.`);
+    open.notify(`Updated ${updated} product${updated === 1 ? "" : "s"}, added ${added}${skipped ? `, skipped ${skipped} row${skipped === 1 ? "" : "s"}` : ""}.`);
   };
 
   const setPrice = (p: Product, field: "today" | "regular", value: number | null) => {
@@ -459,6 +485,7 @@ export function ProductEditor({
       updated: priceChanged ? today() : draft.updated,
       checkers,
     };
+    if (!validProduct(next, key)) return setError("Check the product name, pack sizes and prices.");
     actions.saveProduct(next);
     notify(isNew ? `Added ${name}` : `Saved ${name}`);
     onCreated?.(next);

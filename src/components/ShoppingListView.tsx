@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Open } from "../App";
-import { compareStores, STORE_NAMES, type LooseItem, type ShoppingItem } from "../lib/costing";
+import { basketTotals, compareStores, shoppingEstimate, usageEstimate, STORE_NAMES, type LooseItem, type ShoppingItem } from "../lib/costing";
 import { addDays, today, weekLabel } from "../lib/dates";
 import { tickGot, untickGot, untickWeek, weekNetting } from "../lib/kitchen";
 import { packLabel, qty, rand, shortDate, uid } from "../lib/format";
@@ -18,41 +18,24 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
     [data.plan, week, end, catalog],
   );
   const wl = data.lists[week] ?? emptyList();
-  // The Pantry before this week's own Got, so ticking Got doesn't take an item off its own list.
+  // Keep Got ticked only while it covers the remaining meals.
   const netting = useMemo(() => weekNetting(data.pantry, week, wl), [data.pantry, week, wl]);
   const comparison = useMemo(() => compareStores(entries, catalog, netting), [entries, catalog, netting]);
   const store = catalog.store ?? "woolworths";
   const other = store === "checkers" ? "woolworths" : "checkers";
   const list = comparison[store];
-  const got = new Set(wl.got);
+  const visible = new Set(wl.extras.map((extra) => extra.id));
+  for (const item of list.items) if (!item.needsNewTick && !item.coveredByPantry) visible.add(item.product.key);
+  const got = new Set(wl.got.filter((key) => visible.has(key)));
   const [extraText, setExtraText] = useState("");
   const [extraPrice, setExtraPrice] = useState<number | null>(null);
 
-  const extrasTotal = wl.extras.reduce((s, x) => s + (x.price ?? 0), 0);
-  const estimate = list.total + extrasTotal;
+  const totals = basketTotals(comparison, wl.extras);
+  const estimate = totals[store];
+  const used = usageEstimate(list);
   const toBuy = list.items.filter((i) => !i.coveredByPantry);
-  const covered = useMemo(() => new Set(list.items.filter((i) => i.coveredByPantry).map((i) => i.product.key)), [list]);
   const fromPantry = list.items.filter((i) => i.fromPantry > 0).length;
-  // Both stores and the cheapest-of-each total, for what's still to buy.
-  const cmp = useMemo(() => {
-    let w = 0;
-    let c = 0;
-    let split = 0;
-    let fromCheckers = 0;
-    let notAtCheckers = 0;
-    for (const [key, row] of comparison.byProduct) {
-      if (covered.has(key)) continue;
-      const ww = row.woolworths ?? 0;
-      w += ww;
-      if (row.checkers == null) notAtCheckers++;
-      c += row.checkers ?? ww;
-      if (row.checkers != null && row.checkers < ww) {
-        split += row.checkers;
-        fromCheckers++;
-      } else split += ww;
-    }
-    return { w: w + extrasTotal, c: c + extrasTotal, split: split + extrasTotal, fromCheckers, notAtCheckers };
-  }, [comparison, covered, extrasTotal]);
+  const notAtCheckers = comparison.checkers.fallbacks;
   const remaining = toBuy.filter((i) => !got.has(i.product.key)).length + wl.extras.filter((x) => !got.has(x.id)).length;
 
   const sections = useMemo(() => {
@@ -75,10 +58,16 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
   /** Ticking Got puts a Product into the Pantry; un-ticking takes exactly that back out. Extras stay out. */
   const toggleGot = (key: string) =>
     actions.updateListAndPantry(week, (l, history) =>
-      l.got.includes(key)
+      got.has(key)
         ? [{ ...l, got: l.got.filter((k) => k !== key) }, untickGot(history, week, key)]
-        : [{ ...l, got: [...l.got, key] }, tickGot(history, week, list, key, today())],
+        : [{ ...l, got: [...new Set([...l.got, key])] }, tickGot(history, week, list, key, today())],
     );
+
+  const untickAll = () =>
+    actions.updateListAndPantry(week, (l, history) => [
+      { ...l, got: l.got.filter((key) => !got.has(key)) },
+      untickWeek(history, week, [...got]),
+    ]);
 
   const addExtra = () => {
     const text = extraText.trim();
@@ -89,12 +78,12 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
   };
 
   const asText = () => {
-    const lines = [`Shopping list, ${weekLabel(week)}, ${STORE_NAMES[store]} (estimate ${rand(estimate)})`, ""];
+    const lines = [`Shopping list, ${weekLabel(week)}, ${STORE_NAMES[store]} (${estimate == null ? "incomplete prices" : "estimate " + rand(estimate)})`, ""];
     for (const [section, items] of sections) {
       const buy = items.filter((i) => !i.coveredByPantry);
       if (!buy.length) continue;
       lines.push(section.toUpperCase());
-      for (const i of buy) lines.push(`☐ ${i.offer.name}${i.packs > 1 ? ` ×${i.packs}` : ""}  ${rand(i.cost)}`);
+      for (const i of buy) lines.push(`☐ ${i.offer.name}${i.packs != null && i.packs > 1 ? ` ×${i.packs}` : ""}  ${rand(i.cost)}`);
       lines.push("");
     }
     if (wl.extras.length) {
@@ -199,7 +188,9 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
       {!details && (
         <div className="cb-stack">
           {sections.map(([section, items], i) => {
-            const sectionCost = items.reduce((t, it) => t + (it.coveredByPantry ? 0 : (it.cost ?? 0)), 0);
+            const sectionCost = items.reduce<number | null>(
+              (sum, item) => sum == null || item.cost == null ? null : sum + item.cost, 0,
+            );
             return (
               <section key={section} className="sh-aisle" style={{ background: blockColour(i) }} aria-label={section}>
                 <h2>{section}</h2>
@@ -220,7 +211,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
                         >
                           {isGot && <Icon name="check" size={16} />}
                           <span className="sh-pill-name">{item.offer.name}</span>
-                          <span className="sh-pill-qty">{isCovered ? "in Pantry" : item.packs > 1 ? `×${item.packs}` : ""}</span>
+                          <span className="sh-pill-qty">{isCovered ? "in Pantry" : item.packs != null && item.packs > 1 ? `×${item.packs}` : ""}</span>
                         </button>
                       </li>
                     );
@@ -231,7 +222,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
           })}
           <section className="sh-aisle" style={{ background: blockColour(sections.length) }} aria-label="Extras">
             <h2>Extras</h2>
-            {extrasTotal > 0 && <p className="sh-aisle-cost num">{rand(extrasTotal)}</p>}
+            {wl.extras.length > 0 && <p className="sh-aisle-cost num">{rand(totals.extraCost)}</p>}
             {wl.extras.length > 0 && (
               <ul className="sh-pills">
                 {wl.extras.map((x) => (
@@ -258,7 +249,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
           <dl>
             <div>
               <dt>{toBuy.length} products, full packs</dt>
-              <dd>{rand(list.total)}</dd>
+              <dd>{rand(shoppingEstimate(list))}</dd>
             </div>
             {fromPantry > 0 && (
               <div>
@@ -268,10 +259,10 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
                 </dd>
               </div>
             )}
-            {extrasTotal > 0 && (
+            {wl.extras.length > 0 && (
               <div>
                 <dt>Extras</dt>
-                <dd>{rand(extrasTotal)}</dd>
+                <dd>{rand(totals.extraCost)}</dd>
               </div>
             )}
           </dl>
@@ -280,33 +271,38 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
             <span>{rand(estimate)}</span>
           </div>
           <p className="receipt-note">
-            The recipes use about {rand(list.usedTotal)} of this. Whatever you tick Got goes into your Pantry.
+            {used != null && <>The recipes use about {rand(used)} of this. </>}Whatever you tick Got goes into your Pantry.
           </p>
           <div className="compare">
             <p className="compare-title">Same list at each store</p>
             <dl>
               <div className={store === "woolworths" ? "is-current" : ""}>
                 <dt>Woolworths</dt>
-                <dd>{rand(cmp.w)}</dd>
+                <dd>{rand(totals.woolworths)}</dd>
               </div>
               <div className={store === "checkers" ? "is-current" : ""}>
                 <dt>
                   Checkers
-                  {cmp.notAtCheckers > 0 && <span className="compare-note"> ({cmp.notAtCheckers} at Woolworths price)</span>}
+                  {notAtCheckers > 0 && <span className="compare-note"> ({notAtCheckers} at Woolworths price)</span>}
                 </dt>
-                <dd>{rand(cmp.c)}</dd>
+                <dd>{rand(totals.checkers)}</dd>
               </div>
-              <div className="compare-split">
-                <dt>
-                  Cheapest of each
-                  <span className="compare-note"> ({cmp.fromCheckers} from Checkers)</span>
-                </dt>
-                <dd>{rand(cmp.split)}</dd>
-              </div>
+              {totals.split != null && (
+                <div className="compare-split">
+                  <dt>
+                    Cheapest of each
+                    <span className="compare-note"> ({comparison.splitCheckers} from Checkers)</span>
+                  </dt>
+                  <dd>{rand(totals.split)}</dd>
+                </div>
+              )}
             </dl>
-            {Math.abs(cmp.w - cmp.c) >= 1 && (
+            {totals.split == null && (
+              <p className="receipt-note">Some prices are missing. A dash means the full cost is unknown.</p>
+            )}
+            {totals.woolworths != null && totals.checkers != null && Math.abs(totals.woolworths - totals.checkers) >= 1 && (
               <p className="compare-verdict">
-                {cmp.c < cmp.w ? "Checkers" : "Woolworths"} is {rand(Math.abs(cmp.w - cmp.c))} cheaper for this list.
+                {totals.checkers < totals.woolworths ? "Checkers" : "Woolworths"} is {rand(Math.abs(totals.woolworths - totals.checkers))} cheaper for this list.
               </p>
             )}
           </div>
@@ -318,12 +314,12 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
           <p className="receipt-progress">
             {remaining === 0 ? "All ticked off" : `${remaining} left to pick up`}
             {got.size > 0 && (
-              <button className="text-link" onClick={() => actions.updateListAndPantry(week, (l, history) => [{ ...l, got: [] }, untickWeek(history, week)])}>
+              <button className="text-link" onClick={untickAll}>
                 Untick all
               </button>
             )}
           </p>
-          {list.unpriced > 0 && <p className="flag flag-bad">{list.unpriced} item(s) have no price yet</p>}
+          {list.unpriced > 0 && <p className="flag flag-bad">{list.unpriced} item(s) need a price or pack size</p>}
         </aside>
 
         {details && (

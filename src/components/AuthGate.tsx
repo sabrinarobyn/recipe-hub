@@ -9,7 +9,6 @@ import dishSpaghetti from "../assets/illustrations/dish-spaghetti.svg";
 import lemon from "../assets/illustrations/ingredient-lemon.svg";
 import mushroom from "../assets/illustrations/ingredient-mushroom.svg";
 import tomato from "../assets/illustrations/ingredient-tomato.svg";
-import { clearLocal } from "../lib/storage";
 import { currentAccount, onAuthChange, sendSignInLink, signOut, supabaseConfigured, verifySignInCode, type Account } from "../lib/supabase";
 
 const AccountCtx = createContext<Account | null>(null);
@@ -17,20 +16,6 @@ const AccountCtx = createContext<Account | null>(null);
 /** The signed-in Supabase account, or null when the app runs without accounts. */
 export function useAccount(): Account | null {
   return useContext(AccountCtx);
-}
-
-const LAST_ACCOUNT = "recipe-hub:account";
-
-/** Plans in this browser belong to whoever was signed in last: don't hand them to someone else. */
-function claimBrowserFor(userId: string) {
-  try {
-    if (localStorage.getItem(LAST_ACCOUNT) !== userId) {
-      clearLocal();
-      localStorage.setItem(LAST_ACCOUNT, userId);
-    }
-  } catch {
-    /* storage blocked */
-  }
 }
 
 type State = { kind: "loading" } | { kind: "signed-out" } | { kind: "removed"; account: Account } | { kind: "error" } | { kind: "in"; account: Account };
@@ -52,7 +37,6 @@ export function AuthGate({ children }: { children: (account: Account | null) => 
         if (cancelled) return;
         if (!account) return setState({ kind: "signed-out" });
         if (!account.role) return setState({ kind: "removed", account });
-        claimBrowserFor(account.userId);
         setState((s) => (s.kind === "in" && s.account?.userId === account.userId && s.account.role === account.role ? s : { kind: "in", account }));
       } catch {
         if (!cancelled) setState({ kind: "error" });

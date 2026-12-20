@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import seedJson from "../data/seed.json";
 import type { Seed } from "../types";
 import { buildShoppingList, compareStores, type Catalog } from "./costing";
-import { addToPantry, buildPantry, correctPantry, pantryForList, tickGot, weekNetting } from "./kitchen";
+import { addToPantry, buildPantry, cookMeal, correctPantry, uncookMeal, pantryForList, tickGot, weekNetting } from "./kitchen";
 
 const seed = seedJson as Seed;
 const catalog = (store: Catalog["store"] = "woolworths"): Catalog => ({
@@ -80,7 +80,7 @@ describe("Shopping List takes off what the Pantry covers", () => {
     expect(c.byProduct.get("baby_marrows")).toEqual({ woolworths: 32.99, checkers: 34.99 });
     expect(c.woolworths.total).toBeCloseTo(today.woolworths.total - 32.99, 2);
     expect(c.checkers.total).toBeCloseTo(today.checkers.total - 34.99, 2);
-    expect(c.split).toBeCloseTo(today.split - 32.99, 2);
+    expect(c.split).toBeCloseTo(today.split! - 32.99, 2);
   });
 
   it("ticking Got doesn't take the item off the Shopping List of the week it was Got for", () => {
@@ -125,4 +125,40 @@ describe("Shopping List takes off what the Pantry covers", () => {
       }
     }
   });
+});
+
+it("Cooked removes only that meal from both shopping estimates, and undo restores the original list", () => {
+  const week = "2026-11-23";
+  const meal = { ...PLAN[0], batches: 1, date: week, slot: "dinner", id: "monday" } as const;
+  const meals = [meal, { ...meal, date: "2026-11-24", id: "tuesday" }];
+  const cat = catalog();
+  const pantry = addToPantry([], "baby_marrows", 150, week, "stock");
+  const before = buildShoppingList(meals, cat, weekNetting(pantry, week));
+  expect(marrows(before).toBuy).toBe(480);
+
+  const cooked = cookMeal(pantry, meal, cat, week);
+  const netting = weekNetting(cooked, week);
+  const planEstimate = buildShoppingList(meals, cat, netting);
+  const shopping = compareStores(meals, cat, netting);
+  expect(marrows(planEstimate)).toMatchObject({ qty: 315, toBuy: 315, packs: 1 });
+  expect(shopping.woolworths).toEqual(planEstimate);
+  expect(marrows(shopping.checkers).toBuy).toBe(315);
+  expect(meals).toHaveLength(2);
+  expect(buildShoppingList([meal], cat, netting).items).toEqual([]);
+
+  const undone = weekNetting(uncookMeal(cooked, meal.id), week);
+  expect(buildShoppingList(meals, cat, undone)).toEqual(before);
+  expect(compareStores(meals, cat, undone).woolworths).toEqual(before);
+});
+
+it("rounding at the Pantry tolerance never creates a phantom pack or a second Got", () => {
+  const week = "2026-11-23";
+  const cat = catalog();
+  const meals = [{ recipeId: "spinach-feta-filo-tart", batches: 1 }];
+  const first = buildShoppingList(meals, cat);
+  const got = tickGot([], week, first, "feta", week);
+  const history = correctPantry(got, "feta", 100 - 1e-9, week);
+  const list = buildShoppingList(meals, cat, weekNetting(history, week, { got: ["feta"] }));
+  expect(list.items.find((item) => item.product.key === "feta")).toMatchObject({ qty: 100, toBuy: 0, packs: 0 });
+  expect(tickGot(history, week, list, "feta", week)).toEqual(history);
 });

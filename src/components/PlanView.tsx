@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Open } from "../App";
-import { buildShoppingList, STORE_NAMES } from "../lib/costing";
+import { buildShoppingList, shoppingEstimate, STORE_NAMES } from "../lib/costing";
 import { addDays, dayMonth, dayName, today, weekDays, weekLabel, weekStart } from "../lib/dates";
 import { rand, uid } from "../lib/format";
 import { cookMeal, isCooked, uncookMeal, weekNetting } from "../lib/kitchen";
@@ -58,6 +58,17 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
   // Costs only what's still to buy, netted against the Pantry the same way as the Shopping List.
   const netting = useMemo(() => weekNetting(data.pantry, week, data.lists[week]), [data.pantry, week, data.lists]);
   const list = useMemo(() => buildShoppingList(entries, catalog, netting), [entries, catalog, netting]);
+  // The value and nutrition of the whole Plan still include meals already made.
+  const mealValue = (meals: PlanEntry[]) => {
+    let value = 0;
+    for (const meal of meals) {
+      const cost = summaries.get(meal.recipeId)?.perMake;
+      if (cost == null) return null;
+      value += cost * meal.batches;
+    }
+    return value;
+  };
+  const weekValue = mealValue(entries);
   const weekTotal = entries.reduce((acc, e) => addMacros(acc, serving(e.recipeId)), ZERO);
   const plannedDays = new Set(entries.map((e) => e.date)).size;
   const lastWeek = useMemo(() => {
@@ -73,10 +84,10 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
     const name = catalog.recipes.get(e.recipeId)?.name ?? "Meal";
     if (isCooked(data.pantry, e.id)) {
       actions.updatePantry((h) => uncookMeal(h, e.id));
-      open.notify(`${name} un-marked: its Products are back in the Pantry`);
+      open.notify(`Unmarked ${name} as Cooked`);
     } else {
       actions.updatePantry((h) => cookMeal(h, e, catalog, today()));
-      open.notify(`${name} Cooked: taken out of the Pantry`);
+      open.notify(`Marked ${name} as Cooked`);
     }
   };
   const clearWeek = () => {
@@ -246,11 +257,11 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
         </div>
         <div>
           <span className="wk-summary-label">Shopping estimate · {STORE_NAMES[catalog.store ?? "woolworths"]}</span>
-          <span className="wk-summary-value">{rand(list.total)}</span>
+          <span className="wk-summary-value">{rand(shoppingEstimate(list))}</span>
         </div>
         <div>
           <span className="wk-summary-label">Value of what you use</span>
-          <span className="wk-summary-value">{rand(list.usedTotal)}</span>
+          <span className="wk-summary-value">{rand(weekValue)}</span>
         </div>
         {plannedDays > 0 && (
           <div>

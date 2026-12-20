@@ -38,9 +38,13 @@ export function RecipesView({ open }: { open: Open }) {
     const reviewed = byReviews(reviews.summaries);
     return list.sort((a, b) => {
       if (sort === "reviews" && reviews.enabled) return reviewed(a.id, b.id) || a.name.localeCompare(b.name);
-      if (sort === "cheap") return cost(a.id).perMake - cost(b.id).perMake;
-      if (sort === "dear") return cost(b.id).perMake - cost(a.id).perMake;
-      if (sort === "shop") return cost(a.id).shop - cost(b.id).shop;
+      if (sort === "cheap" || sort === "dear" || sort === "shop") {
+        const field = sort === "shop" ? "shop" : "perMake";
+        const x = cost(a.id)[field];
+        const y = cost(b.id)[field];
+        if (x == null || y == null) return Number(x == null) - Number(y == null);
+        return sort === "dear" ? y - x : x - y;
+      }
       const per = (id: string) => {
         const n = nutrition.get(id)!;
         return n.perServing ?? n.total;
@@ -74,8 +78,11 @@ export function RecipesView({ open }: { open: Open }) {
   };
 
   const avg = useMemo(() => {
-    const all = [...summaries.values()];
-    return all.reduce((s, x) => s + x.perMake, 0) / (all.length || 1);
+    const prices = [...summaries.values()]
+      .filter((summary) => summary.fallbacks === 0)
+      .map((summary) => summary.perMake)
+      .filter((price) => price != null);
+    return prices.length ? prices.reduce((sum, price) => sum + price, 0) / prices.length : null;
   }, [summaries]);
 
   let card = 0;
@@ -90,7 +97,7 @@ export function RecipesView({ open }: { open: Open }) {
         )}
       </div>
       <p className="rl-lede">
-        {catalog.recipeList.length} recipes, each costed against {STORE_NAMES[catalog.store ?? "woolworths"]} prices. Average cost per make{" "}
+        {catalog.recipeList.length} recipes. Average cost per make for recipes with full {STORE_NAMES[catalog.store ?? "woolworths"]} prices{" "}
         <strong className="num">{rand(avg)}</strong>.
       </p>
 

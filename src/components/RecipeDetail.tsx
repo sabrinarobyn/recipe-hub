@@ -111,7 +111,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
         <div className="rc-stats">
           <div className="rc-stat" style={{ background: "var(--sky)" }}>
             <span>Cost · {STORE_NAMES[store]}</span>
-            <strong>{rand(scaled(s.perMake))}</strong>
+            <strong>{rand(s.perMake == null ? null : scaled(s.perMake))}</strong>
           </div>
           <div className="rc-stat" style={{ background: "var(--lime)" }}>
             <span>{n.perServing ? "A serving" : "Whole recipe"}</span>
@@ -127,7 +127,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
             n.servings > 1 && (
               <div className="rc-stat rc-stat-dark" style={{ background: "var(--olive)" }}>
                 <span>Per serving</span>
-                <strong>{rand(s.perMake / n.servings)}</strong>
+                <strong>{rand(s.perMake == null ? null : s.perMake / n.servings)}</strong>
               </div>
             )
           )}
@@ -147,7 +147,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
         <p className="rc-total">
           <span>Whole recipe{scale !== 1 ? ` ×${fmtServings(scale)}` : ""}</span>
           <span className="num">
-            {Math.round(scaled(n.total.kcal))} kcal · {rand(scaled(s.perMake))}
+            {Math.round(scaled(n.total.kcal))} kcal · {rand(s.perMake == null ? null : scaled(s.perMake))}
           </span>
         </p>
 
@@ -182,16 +182,17 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
         <div className="rc-costs" aria-label="Cost at each store">
           {(["woolworths", "checkers"] as const).map((st, i) => {
             const v = st === "woolworths" ? ww : ck;
-            const cheaper = (st === "woolworths" ? ww.perMake < ck.perMake : ck.perMake < ww.perMake) && Math.abs(ww.perMake - ck.perMake) >= 0.5;
+            const other = st === "woolworths" ? ck : ww;
+            const cheaper = v.perMake != null && other.perMake != null && other.perMake - v.perMake >= 0.5;
             return (
               <div key={st} className={`rc-store${st === store ? " is-current" : ""}`} style={{ background: i === 0 ? "var(--sand)" : "var(--pink)" }}>
                 <span className="rc-store-name">
                   {STORE_NAMES[st]}
                   {st === store && " · your store"}
                 </span>
-                <strong className="num">{rand(scaled(v.perMake))}</strong>
+                <strong className="num">{rand(v.perMake == null ? null : scaled(v.perMake))}</strong>
                 <span>a make, only the share of each pack used</span>
-                <span className="num">{rand(scaled(v.shop))} from scratch, in full packs</span>
+                <span className="num">{rand(v.shop == null ? null : scaled(v.shop))} from scratch, in full packs</span>
                 {cheaper && <span className="rc-cheaper">Cheaper</span>}
               </div>
             );
@@ -288,7 +289,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
         `${fmtServings(batches)} batch${batches === 1 ? "" : "es"}`,
         <>
           {sub ? `${Math.round(nutrition.get(sub.id)!.total.kcal * batches)} kcal · ` : ""}
-          {rand(scaled(cost ?? 0))}
+          {rand(cost == null ? null : scaled(cost))}
         </>,
       );
     }
@@ -311,7 +312,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
       product && line.qty ? qty(scaled(line.qty), product.unit) : null,
       <>
         {k !== "–" ? `${Math.round(Number(k) * scale)} kcal · ` : ""}
-        {rand(scaled(cost ?? 0))}
+        {rand(cost == null ? null : scaled(cost))}
       </>,
       line.substitute ? " line-sub" : "",
     );
