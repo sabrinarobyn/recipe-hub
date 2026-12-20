@@ -104,7 +104,7 @@ A lively market: bold and playful on the main screens, calm and editorial on rec
 - **Colour**: cream paper (`#fbf1e6`) with deep tomato red (`#a0141e`) for headings and main actions,
   papaya orange (`#e8622a`) for highlights and burnt orange (`#b04e1f`) behind the sign-in page. The
   illustrations add leaf green, cobalt, lemon, pumpkin and radish pink. Tokens are at the top of
-  `src/styles.css`; dark mode is a deep plum-brown with papaya headings.
+  `src/styles.css`. Dark mode is not designed yet, so the app stays light whatever the device is set to.
 - **Type**: Archivo, heavy and condensed, in capitals for headings, tabs, labels and buttons. EB
   Garamond for recipe names and recipe pages. DM Sans for reading, DM Mono for small figures.
 - **Illustrations**: flat, cut-paper style produce (tomato, lemon, radish, pumpkin, aubergine, pear,
