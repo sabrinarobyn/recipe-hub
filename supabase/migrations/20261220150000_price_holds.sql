@@ -18,8 +18,8 @@ create table public.price_holds (
 alter table public.price_holds enable row level security;
 
 create policy "price holds: members read" on public.price_holds for select to authenticated
-  using ((select public.my_role()) is not null);
+  using ((select private.my_role()) is not null);
 create policy "price holds: editors dismiss" on public.price_holds for update to authenticated
-  using ((select public.can_edit_book())) with check ((select public.can_edit_book()));
+  using ((select private.can_edit_book())) with check ((select private.can_edit_book()));
 create policy "price holds: editors delete" on public.price_holds for delete to authenticated
-  using ((select public.can_edit_book()));
+  using ((select private.can_edit_book()));

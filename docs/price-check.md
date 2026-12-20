@@ -44,8 +44,8 @@ terms of use were not reviewed here; see `docs/research/grocery-price-sources.md
 
 ## Setting it up
 
-1. Apply `supabase/migrations/20261220150000_price_holds.sql` to the live project
-   (`npx supabase db push`, see the README).
+1. Apply `supabase/migrations/20261220150000_price_holds.sql` to the database
+   (`npx supabase db push`, see the README). Already applied to the live project on 20 Dec 2026.
 2. In GitHub, **Settings → Secrets and variables → Actions**, add:
    - `SUPABASE_URL`: the project URL (the same as Vercel's `VITE_SUPABASE_URL`; the keep-alive
      workflow uses it too).
