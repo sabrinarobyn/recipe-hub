@@ -176,6 +176,14 @@ resets the database to an earlier migration to check the move to records, then m
 
 Without those two variables the app builds exactly as before, saving to the browser.
 
+**The live site's Supabase project** is `recipe-hub` (ref `ioqezqoopfhdmqaxzajo`, region eu-west-1)
+in the `sabrinarobyn` Supabase organization, moved there on 20 Dec 2026 from the older project
+`foapnziovufaqagkumrf`. Its migration history matches the file names in `supabase/migrations/`, so
+`npx supabase link --project-ref ioqezqoopfhdmqaxzajo` followed by `npx supabase db push` applies
+only new migrations. Steps 2 to 4 above are dashboard settings and must be set on this project too.
+The keep-alive workflow's `SUPABASE_URL` and `SUPABASE_KEY` secrets hold the same two values as
+Vercel's `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+
 ### Keeping the database awake
 
 Supabase pauses a Free plan project after 7 days without activity, and the site can't sign anyone
@@ -188,7 +196,7 @@ To turn it on, in the repository go to **Settings → Secrets and variables → 
 secret** and add:
 
 - `SUPABASE_URL`: the project URL, the same value as `VITE_SUPABASE_URL` (e.g.
-  `https://abcdefgh.supabase.co`).
+  `https://ioqezqoopfhdmqaxzajo.supabase.co` for the live site).
 - `SUPABASE_KEY`: the publishable key (`sb_publishable_...`), the same value as `VITE_SUPABASE_KEY`.
   The legacy `anon` key works too. Never use the secret or `service_role` key here.
 

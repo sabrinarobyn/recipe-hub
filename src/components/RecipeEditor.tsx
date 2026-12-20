@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { buildShoppingList, lineCost } from "../lib/costing";
+import { summarizeRecipe, lineCost } from "../lib/costing";
 import { packLabel, rand, slugify, uid } from "../lib/format";
 import { guessQty } from "../lib/guess";
 import { buildCatalog, seedRecipeIds, useApp } from "../lib/store";
@@ -72,7 +72,7 @@ export function RecipeEditor({
     const cat = buildCatalog({ ...data, recipeEdits: { ...data.recipeEdits, [draftId]: { ...draft, id: draftId } } });
     return {
       cat,
-      list: buildShoppingList([{ recipeId: draftId, batches: 1 }], cat),
+      cost: summarizeRecipe({ ...draft, id: draftId }, cat),
       nutrition: recipeNutrition({ ...draft, id: draftId }, cat),
     };
   }, [data, draft, draftId]);
@@ -141,9 +141,9 @@ export function RecipeEditor({
         <>
           <div className="foot-left editor-total">
             <span className="cost-label">Cost per make</span>
-            <span className="num">{rand(preview.list.usedTotal)}</span>
+            <span className="num">{rand(preview.cost.perMake)}</span>
             <span className="cost-label">From scratch</span>
-            <span className="num">{rand(preview.list.total)}</span>
+            <span className="num">{rand(preview.cost.shop)}</span>
             <span className="cost-label">Per serving</span>
             <span className="num">{kcal((preview.nutrition.perServing ?? preview.nutrition.total).kcal)}</span>
           </div>

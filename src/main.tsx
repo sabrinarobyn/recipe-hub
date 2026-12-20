@@ -6,12 +6,13 @@ import { ProfilesProvider } from "./components/Profiles";
 import { ReviewsProvider } from "./components/Reviews";
 import { AppDataProvider } from "./lib/store";
 import "./styles.css";
+import "./colour-blocks.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AuthGate>
       {(account) => (
-        <AppDataProvider account={account}>
+        <AppDataProvider key={account?.userId} account={account}>
           <ProfilesProvider account={account}>
             <ReviewsProvider account={account}>
               <App />

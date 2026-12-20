@@ -1,6 +1,6 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { today } from "../lib/dates";
-import { emptyUserData, normalize, saveFile } from "../lib/storage";
+import { emptyUserData, readBackup, saveFile, type Backup } from "../lib/storage";
 import { seed, useApp } from "../lib/store";
 import { ConfirmButton, Icon, Modal } from "./ui";
 import type { SyncState } from "../lib/store";
@@ -33,22 +33,64 @@ export function SettingsModal({
     if (!ok) notify("Downloads aren't available here.");
   };
 
-  const restore = async (file: File) => {
+  const [pending, setPending] = useState<Backup | null>(null);
+  const [busy, setBusy] = useState(false);
+  const shared = sync.book === "live";
+  const delayedSync = (shared || sync.book === "error") && sync.personal === "browser";
+  const canRestoreBook = canEditBook && (shared || sync.book === "local");
+
+  const selectBackup = async (file: File) => {
+    setBusy(true);
+    setPending(null);
     try {
-      const raw = JSON.parse(await file.text());
-      const next = normalize(raw);
+      const next = readBackup(JSON.parse(await file.text()));
       if (!next) throw new Error();
-      actions.replaceAll(next);
-      if (raw.photos && typeof raw.photos === "object") await actions.replacePhotos(raw.photos);
-      notify("Restored your backup");
+      // Validate even the image bytes before offering either restore action.
+      for (const url of Object.values(next.photos ?? {})) {
+        const bytes = Uint8Array.from(atob(url.split(",")[1]), (c) => c.charCodeAt(0));
+        const image = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+        image.close();
+      }
+      setPending(next);
+    } catch {
+      notify("Invalid Recipe Hub backup. Nothing was changed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restorePersonal = async () => {
+    if (!pending || busy) return;
+    setBusy(true);
+    try {
+      await actions.restorePersonal(pending.personal);
+      notify(delayedSync ? "Restored in this browser. Changes will merge when you reconnect." : "Restored your personal data");
       onClose();
     } catch {
-      notify("That file isn't a Recipe Hub backup.");
+      notify("Couldn’t restore your personal data. Check your connection or browser storage and try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restoreBook = async () => {
+    if (!pending || busy || !canRestoreBook) return;
+    setBusy(true);
+    try {
+      await actions.restoreBook(pending.book, pending.photos);
+      notify("Restored the recipe book");
+      onClose();
+    } catch {
+      notify(shared
+        ? "Couldn’t finish restoring the recipe book. Check your connection and try again."
+        : "Couldn’t finish restoring the recipe book. Check browser storage and try again.");
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <Modal title="Settings & backup" onClose={onClose}>
+    <Modal title="Settings & backup" onClose={() => { if (!busy) onClose(); }}>
       {account && <AccountSection account={account} onEditProfile={onEditProfile} />}
       {account?.role === "admin" && <PeopleSection account={account} notify={notify} />}
       <section className="settings-block">
@@ -88,7 +130,7 @@ export function SettingsModal({
           <button className="btn" onClick={backup}>
             <Icon name="download" /> Download backup
           </button>
-          <button className="btn" onClick={() => fileRef.current?.click()}>
+          <button className="btn" disabled={busy} onClick={() => fileRef.current?.click()}>
             <Icon name="upload" /> Restore from backup
           </button>
           <input
@@ -99,14 +141,35 @@ export function SettingsModal({
             hidden
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) restore(f);
+              if (f) selectBackup(f);
               e.target.value = "";
             }}
           />
         </div>
+        {busy && <p role="status">Processing backup…</p>}
+        {pending && !busy && (
+          <div>
+            <p className="hint">Replace your plans, shopping lists, pantry and settings {sync.personal === "account" ? "across your devices" : delayedSync ? "in this browser and merge the changes into your account when you reconnect" : "in this browser only"}. Recipes, prices and photos stay as they are.</p>
+            <button className="btn" disabled={sync.book === "connecting"} onClick={restorePersonal}>
+              Restore my personal data
+            </button>
+            {canRestoreBook && (
+              <>
+                <p className="hint">
+                  Replace recipes, prices and categories{pending.photos ? " and all recipe photos" : ""}.
+                  {shared && " Everyone who uses this shared book will see the changes."} Personal data stays as it is.
+                </p>
+                <ConfirmButton confirmLabel={shared ? "Tap again to replace the book for everyone" : "Tap again to replace the recipe book"} onConfirm={restoreBook}>
+                  {shared ? "Restore shared recipe book" : "Restore recipe book"}
+                </ConfirmButton>
+              </>
+            )}
+            <button className="btn-link" onClick={() => setPending(null)}>Cancel</button>
+          </div>
+        )}
       </section>
 
-      <section className="settings-block">
+      <section className="settings-block" hidden={busy}>
         <h3 className="sub-head">Start over</h3>
         <p className="hint">
           {canEditBook

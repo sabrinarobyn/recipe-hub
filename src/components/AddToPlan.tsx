@@ -22,12 +22,14 @@ export function defaultSlot(category: string): Slot {
 export function AddToPlan({
   recipeId,
   initialDate,
+  initialBatches,
   week,
   onClose,
   onAdded,
 }: {
   recipeId: string;
   initialDate?: string;
+  initialBatches?: number;
   week: string;
   onClose: () => void;
   onAdded: (msg: string) => void;
@@ -39,7 +41,7 @@ export function AddToPlan({
   const [monday, setMonday] = useState(weekStart(startDate));
   const [date, setDate] = useState(startDate);
   const [slot, setSlot] = useState<Slot>(recipe ? defaultSlot(recipe.category) : "dinner");
-  const [batches, setBatches] = useState(1);
+  const [batches, setBatches] = useState(initialBatches ?? 1);
   if (!recipe) return null;
 
   const add = () => {

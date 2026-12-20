@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import seedJson from "../data/seed.json";
 import sheet from "./__fixtures__/sheet-totals.json";
 import type { Seed } from "../types";
-import { buildShoppingList, compareStores, packsFor, summarizeRecipe, type Catalog } from "./costing";
+import { basketTotals, buildShoppingList, compareStores, packsFor, summarizeRecipe, type Catalog } from "./costing";
 
 const seed = seedJson as Seed;
 const catalog = (basis: Catalog["basis"] = "today"): Catalog => ({
@@ -17,6 +17,15 @@ describe("recipe costs match the spreadsheet", () => {
   for (const recipe of seed.recipes) {
     it(recipe.name, () => {
       const s = summarizeRecipe(recipe, catalog());
+      if (recipe.id === "bovril-seed-crackers" || recipe.id === "tree-tomato-tamarillo-chutney") {
+        // The spreadsheet excludes ingredients unavailable at Woolworths.
+        const list = buildShoppingList([{ recipeId: recipe.id, batches: 1 }], catalog());
+        expect(list.missing.length).toBeGreaterThan(0);
+        expect(list.usedTotal).toBeCloseTo(expected[recipe.id].perMake, 2);
+        expect(list.total).toBeCloseTo(expected[recipe.id].shop, 2);
+        expect(s).toMatchObject({ perMake: null, shop: null });
+        return;
+      }
       expect(s.perMake).toBeCloseTo(expected[recipe.id].perMake, 2);
       if (usesMince.has(recipe.id)) {
         // The sheet buys the 5 Veg Mince packs separately; merging shared products can only save money.
@@ -72,7 +81,8 @@ describe("store comparison", () => {
     const feta = list.items.find((i) => i.product.key === "feta")!;
     expect(feta.offer.store).toBe("checkers");
     expect(feta.offer.name).toMatch(/Fairview/);
-    expect(feta.cost).toBeCloseTo(feta.packs * 23.99, 2);
+    expect(feta.packs).toBe(1);
+    expect(feta.cost).toBeCloseTo(23.99, 2);
   });
 
   it("falls back to Woolworths where Checkers has no equivalent", () => {
@@ -100,5 +110,41 @@ describe("store comparison", () => {
         expect(p.checkers!.packSize, p.key).toBeGreaterThan(0);
       }
     }
+  });
+});
+
+describe("incomplete baskets", () => {
+  const plan = [{ recipeId: "one", batches: 1 }];
+  function compare(woolworths: number | null, checkers: number | null) {
+    const cat = catalog();
+    const product = cat.products.get("baby_marrows")!;
+    cat.products.set(product.key, {
+      ...product, today: woolworths, regular: null,
+      checkers: { ...product.checkers!, price: checkers, regular: null },
+    });
+    cat.recipes.set("one", {
+      ...seed.recipes[0], id: "one",
+      lines: [{ id: "line", text: "1 baby marrow", kind: "product", productKey: product.key, qty: 1 }],
+    });
+    return compareStores(plan, cat);
+  }
+
+  it("has no split price when neither shop has a price", () => {
+    const c = compare(null, null);
+    expect(c.byProduct.get("baby_marrows")).toEqual({ woolworths: null, checkers: null });
+    expect(c.split).toBeNull();
+  });
+
+  it("keeps the known price without declaring a cheapest shop", () => {
+    const c = compare(null, 35);
+    expect(c.byProduct.get("baby_marrows")).toEqual({ woolworths: null, checkers: 35 });
+    expect(basketTotals(c, [])).toMatchObject({ woolworths: null, checkers: 35, split: null });
+    expect(basketTotals(compare(32, null), [])).toMatchObject({ woolworths: 32, checkers: null, split: null });
+  });
+
+  it("distinguishes a genuine zero from an unpriced extra", () => {
+    const c = compare(0, 35);
+    expect(basketTotals(c, [{ price: 2 }])).toMatchObject({ woolworths: 2, checkers: 37, split: 2 });
+    expect(basketTotals(c, [{ price: null }])).toMatchObject({ woolworths: null, checkers: null, split: null });
   });
 });
