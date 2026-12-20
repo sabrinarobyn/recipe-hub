@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { Open } from "../App";
-import { buildShoppingList, STORE_NAMES } from "../lib/costing";
+import { buildShoppingList, shoppingEstimate, STORE_NAMES } from "../lib/costing";
 import { addDays, dayMonth, dayName, today, weekDays, weekLabel, weekStart } from "../lib/dates";
 import { rand, uid } from "../lib/format";
 import { cookMeal, isCooked, uncookMeal, weekNetting } from "../lib/kitchen";
@@ -59,6 +59,17 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
   // Costs only what's still to buy, netted against the Pantry the same way as the Shopping List.
   const netting = useMemo(() => weekNetting(data.pantry, week, data.lists[week]), [data.pantry, week, data.lists]);
   const list = useMemo(() => buildShoppingList(entries, catalog, netting), [entries, catalog, netting]);
+  // The value and nutrition of the whole Plan still include meals already made.
+  const mealValue = (meals: PlanEntry[]) => {
+    let value = 0;
+    for (const meal of meals) {
+      const cost = summaries.get(meal.recipeId)?.perMake;
+      if (cost == null) return null;
+      value += cost * meal.batches;
+    }
+    return value;
+  };
+  const weekValue = mealValue(entries);
   const weekTotal = entries.reduce((acc, e) => addMacros(acc, serving(e.recipeId)), ZERO);
   const plannedDays = new Set(entries.map((e) => e.date)).size;
   const lastWeek = useMemo(() => {
@@ -74,10 +85,10 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
     const name = catalog.recipes.get(e.recipeId)?.name ?? "Meal";
     if (isCooked(data.pantry, e.id)) {
       actions.updatePantry((h) => uncookMeal(h, e.id));
-      open.notify(`${name} un-marked: its Products are back in the Pantry`);
+      open.notify(`Unmarked ${name} as Cooked`);
     } else {
       actions.updatePantry((h) => cookMeal(h, e, catalog, today()));
-      open.notify(`${name} Cooked: taken out of the Pantry`);
+      open.notify(`Marked ${name} as Cooked`);
     }
   };
   const clearWeek = () => {
@@ -109,11 +120,11 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
         </div>
         <div>
           <span className="cost-label">Shopping estimate · {STORE_NAMES[catalog.store ?? "woolworths"]}</span>
-          <span className="summary-value num">{rand(list.total)}</span>
+          <span className="summary-value num">{rand(shoppingEstimate(list))}</span>
         </div>
         <div>
           <span className="cost-label">Value of what you use</span>
-          <span className="summary-value num">{rand(list.usedTotal)}</span>
+          <span className="summary-value num">{rand(weekValue)}</span>
         </div>
         {plannedDays > 0 && (
           <div>
@@ -142,7 +153,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
       <ol className="week-grid">
         {days.map((d) => {
           const dayEntries = entries.filter((e) => e.date === d);
-          const dayCost = dayEntries.reduce((s, e) => s + (summaries.get(e.recipeId)?.perMake ?? 0) * e.batches, 0);
+          const dayCost = mealValue(dayEntries);
           return (
             <li key={d} className={`day-card${d === t ? " is-today" : ""}`}>
               <header className="day-head">
@@ -150,7 +161,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
                   <span className="day-name">{dayName(d, "long")}</span>
                   <span className="day-date">{dayMonth(d)}</span>
                 </span>
-                {dayCost > 0 && <span className="day-cost num">{rand(dayCost)}</span>}
+                {dayEntries.length > 0 && <span className="day-cost num">{rand(dayCost)}</span>}
               </header>
               {SLOTS.map((slot) => {
                 const items = dayEntries.filter((e) => e.slot === slot.id);
@@ -182,7 +193,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
                             </span>
                             <span className="entry-meta num">
                               {e.batches !== 1 && <span className="entry-batches">×{e.batches}</span>}
-                              {rand((summaries.get(r.id)?.perMake ?? 0) * e.batches)}
+                              {rand(mealValue([e]))}
                             </span>
                           </button>
                         </div>

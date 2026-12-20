@@ -11,11 +11,11 @@
  * history.
  */
 import type { PlanEntry } from "../types";
-import { expandRecipe, usedCost, type Catalog, type PantryNetting, type ShoppingList } from "./costing";
+import { coversQuantity, expandRecipe, usedCost, type Catalog, type PantryNetting, type ShoppingList } from "./costing";
 import { uid } from "./format";
 
 interface EventBase {
-  /** Unique in the history. A Got's id is `gotId(week, productKey)`, one per week's item, so it can be un-ticked. */
+  /** Unique in the history, including repeated Got events for a Product in one week. */
   id: string;
   /** ISO date it happened. */
   at: string;
@@ -53,7 +53,17 @@ export interface CookedEvent extends EventBase {
   meal: string;
 }
 
-export type PantryEvent = GotEvent | AddedEvent | CorrectionEvent | CookedEvent;
+/** A meal with only basics or unmatched lines has no stock to deduct. */
+interface CookedMarker {
+  kind: "cooked";
+  marker: true;
+  id: string;
+  meal: string;
+  at: string;
+}
+
+type StockEvent = GotEvent | AddedEvent | CorrectionEvent | CookedEvent;
+export type PantryEvent = StockEvent | CookedMarker;
 
 export interface PantryItem {
   productKey: string;
@@ -70,7 +80,7 @@ export const gotId = (week: string, productKey: string) => `got:${week}:${produc
 
 const later = (a: string | null, b: string) => (a == null || b > a ? b : a);
 
-function applyEvent(item: PantryItem, e: PantryEvent): PantryItem {
+function applyEvent(item: PantryItem, e: StockEvent): PantryItem {
   switch (e.kind) {
     case "got":
       return { ...item, amount: item.amount + e.amount, lastGot: later(item.lastGot, e.at) };
@@ -87,6 +97,7 @@ function applyEvent(item: PantryItem, e: PantryEvent): PantryItem {
 export function buildPantry(history: readonly PantryEvent[]): Pantry {
   const pantry: Pantry = new Map();
   for (const e of history) {
+    if (!("productKey" in e)) continue;
     const item = pantry.get(e.productKey) ?? { productKey: e.productKey, amount: 0, lastGot: null };
     const next = applyEvent(item, e);
     // Never below zero; an empty item leaves the Pantry and starts afresh.
@@ -101,46 +112,71 @@ export function pantryAmount(pantry: Pantry, productKey: string): number {
   return pantry.get(productKey)?.amount ?? 0;
 }
 
-/**
- * The Pantry a week's Shopping List takes off: everything except that week's
- * own Got, so ticking an item Got doesn't then cover it on the same list.
- */
+/** Only the latest Got is the current tick. Earlier Got events still
+ * contribute stock in their original position relative to Cooked events. */
+function latestGotEvents(history: readonly PantryEvent[], week: string, got?: string[]) {
+  const keys = got && new Set(got);
+  const gotEvents = new Map<string, GotEvent>();
+  for (const event of history) {
+    if (event.kind === "got" && event.week === week && (!keys || keys.has(event.productKey))) {
+      gotEvents.set(event.productKey, event);
+    }
+  }
+  return gotEvents;
+}
+
+function beforeGot(history: readonly PantryEvent[], gotEvents: Map<string, GotEvent>) {
+  return buildPantry(history.filter((e) => e.kind !== "got" || gotEvents.get(e.productKey) !== e));
+}
+
 export function pantryForList(history: readonly PantryEvent[], week: string): Pantry {
-  return buildPantry(history.filter((e) => !(e.kind === "got" && e.week === week)));
+  return weekNetting(history, week).pantry;
 }
 
-/**
- * What a week's Products are netted against, on both the Plan and the
- * Shopping List: the Pantry before that week's own Got, less the items the
- * Member chose to Buy anyway.
- */
-export function weekNetting(history: readonly PantryEvent[], week: string, list?: { buyAnyway?: string[] }): PantryNetting & { pantry: Pantry } {
-  return { pantry: pantryForList(history, week), buyAnyway: list?.buyAnyway ?? [] };
+/** A Got stays ticked until it is used or stops covering demand.
+ * After cooking, the remaining quantity is available to later meals. */
+export function weekNetting(history: readonly PantryEvent[], week: string, list?: { got?: string[]; buyAnyway?: string[] }) {
+  const cookedMealIds = new Set<string>();
+  const usedSinceGot = new Set<string>();
+  for (const event of history) {
+    if (event.kind === "got" && event.week === week) usedSinceGot.delete(event.productKey);
+    if (event.kind === "cooked") {
+      cookedMealIds.add(event.meal);
+      if ("productKey" in event && event.amount > 0) usedSinceGot.add(event.productKey);
+    }
+  }
+  const gotEvents = latestGotEvents(history, week, list?.got);
+  const current = new Map(gotEvents);
+  for (const key of usedSinceGot) current.delete(key);
+  const pantry = beforeGot(history, current);
+  const stockAfterGot = new Map<string, number>();
+  if (gotEvents.size) {
+    const actual = buildPantry(history);
+    for (const key of gotEvents.keys()) stockAfterGot.set(key, pantryAmount(actual, key));
+  }
+  return { pantry, stockAfterGot, usedSinceGot, buyAnyway: list?.buyAnyway ?? [], cookedMealIds } satisfies PantryNetting;
 }
 
-/**
- * Tick a Shopping List item Got. `list` is the week's Shopping List, for the
- * packs and pack size of the store it's costed at. Ticking again replaces the
- * week's earlier Got for that item.
- */
 export function tickGot(history: readonly PantryEvent[], week: string, list: ShoppingList, productKey: string, at: string): PantryEvent[] {
   const item = list.items.find((i) => i.product.key === productKey);
-  // Extras and basics aren't Products on the list, so they never enter the Pantry.
-  if (!item) return [...history];
-  const amount = item.offer.packSize ? item.packs * item.offer.packSize : item.toBuy;
-  const id = gotId(week, productKey);
-  return [...history.filter((e) => e.id !== id), { kind: "got", id, at, productKey, amount, week }];
+  if (!item) return [...history]; // Extras and basics never enter the Pantry.
+  const amount = item.offer.packSize && item.packs != null ? item.packs * item.offer.packSize : item.toBuy;
+  // Both devices see the same purchase number for the same checkbox.
+  // Buying again after cooking creates a new, independently reversible Got.
+  const prior = history.filter((e) => e.kind === "got" && e.week === week && e.productKey === productKey).length;
+  if (prior && coversQuantity(pantryAmount(buildPantry(history), productKey), item.qty) && !item.buyAnyway) return [...history];
+  const id = prior ? `got-top-up:${prior}:${week}:${productKey}` : gotId(week, productKey);
+  return [...history, { kind: "got", id, at, productKey, amount, week }];
 }
 
-/** Un-tick a Got: removes exactly what ticking it added. */
 export function untickGot(history: readonly PantryEvent[], week: string, productKey: string): PantryEvent[] {
-  const id = gotId(week, productKey);
-  return history.filter((e) => e.id !== id);
+  const gotEvent = latestGotEvents(history, week).get(productKey);
+  return history.filter((e) => e !== gotEvent);
 }
 
-/** Un-tick every Got of a week. */
-export function untickWeek(history: readonly PantryEvent[], week: string): PantryEvent[] {
-  return history.filter((e) => !(e.kind === "got" && e.week === week));
+export function untickWeek(history: readonly PantryEvent[], week: string, got?: string[]): PantryEvent[] {
+  const gotEvents = new Set(latestGotEvents(history, week, got).values());
+  return history.filter((e) => e.kind !== "got" || !gotEvents.has(e));
 }
 
 /** Put a Product in the Pantry by hand. */
@@ -169,6 +205,9 @@ export const cookedId = (mealId: string, productKey: string) => `cooked:${mealId
 export function cookMeal(history: readonly PantryEvent[], meal: PlanEntry, catalog: Catalog, at: string): PantryEvent[] {
   const used = new Map<string, number>();
   for (const n of expandRecipe(meal.recipeId, meal.batches, catalog).needs) used.set(n.productKey, (used.get(n.productKey) ?? 0) + n.qty);
+  if (!used.size) {
+    return [...uncookMeal(history, meal.id), { kind: "cooked", marker: true, id: `cooked-meal:${meal.id}`, at, meal: meal.id }];
+  }
   const cooked: CookedEvent[] = [...used].map(([productKey, amount]) => ({ kind: "cooked", id: cookedId(meal.id, productKey), at, productKey, amount, meal: meal.id }));
   return [...uncookMeal(history, meal.id), ...cooked];
 }

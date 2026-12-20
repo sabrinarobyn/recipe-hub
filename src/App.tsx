@@ -40,7 +40,7 @@ export type Open = {
 };
 
 export default function App() {
-  const { data, sync, canEditBook, setNotifier } = useApp();
+  const { data, identifying, sync, canEditBook, setNotifier } = useApp();
   const [tab, setTab] = useState<Tab>(tabFromHash);
   const [week, setWeek] = useState(() => weekStart(today()));
   const [detailId, setDetailId] = useState<string | null>(null);
@@ -62,7 +62,7 @@ export default function App() {
   const goTo = useCallback((t: Tab) => {
     setTab(t);
     try {
-      history.replaceState(null, "", `#${t}`);
+      history.replaceState(history.state, "", `#${t}`);
     } catch {
       /* sandboxed frames may refuse */
     }
@@ -79,6 +79,10 @@ export default function App() {
     notify,
     goTo,
   };
+
+  if (identifying) return <main role="status">{sync.book === "error"
+    ? "Couldn’t check your account. Reload to try again."
+    : "Checking your account…"}</main>;
 
   const weekCount = data.plan.filter((e) => e.date >= week && e.date <= addDays(week, 6)).length;
 

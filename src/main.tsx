@@ -11,7 +11,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <AuthGate>
       {(account) => (
-        <AppDataProvider account={account}>
+        <AppDataProvider key={account?.userId} account={account}>
           <ProfilesProvider account={account}>
             <ReviewsProvider account={account}>
               <App />

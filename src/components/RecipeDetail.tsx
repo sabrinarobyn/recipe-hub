@@ -131,7 +131,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
         {n.servings && n.servings > 1 && (
           <div>
             <span className="cost-label">Per serving</span>
-            <span className="cost-big num">{rand(s.perMake / n.servings)}</span>
+            <span className="cost-big num">{rand(s.perMake == null ? null : s.perMake / n.servings)}</span>
             <span className="hint">Cost per make ÷ {n.servings} servings</span>
           </div>
         )}
@@ -140,7 +140,8 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
       <div className="store-compare" aria-label="Cost at each store">
         {(["woolworths", "checkers"] as const).map((st) => {
           const v = st === "woolworths" ? ww : ck;
-          const cheaper = (st === "woolworths" ? ww.perMake < ck.perMake : ck.perMake < ww.perMake) && Math.abs(ww.perMake - ck.perMake) >= 0.5;
+          const other = st === "woolworths" ? ck : ww;
+          const cheaper = v.perMake != null && other.perMake != null && other.perMake - v.perMake >= 0.5;
           return (
             <div key={st} className={`${st === store ? "is-current" : ""}${cheaper ? " is-cheaper" : ""}`}>
               <span className="cost-label">{STORE_NAMES[st]}</span>

@@ -10,7 +10,7 @@ export function toCsv(rows: Record<string, unknown>[]): string {
 }
 
 /** Parse CSV (RFC 4180 quoting) into objects keyed by the header row. */
-export function parseCsv(text: string): Record<string, string>[] {
+export function parseCsv(text: string, onMalformedRow?: () => void): Record<string, string>[] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -39,5 +39,13 @@ export function parseCsv(text: string): Record<string, string>[] {
   const [header, ...body] = rows.filter((r) => r.some((c) => c.trim() !== ""));
   if (!header) return [];
   const keys = header.map((h) => h.trim());
-  return body.map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? "").trim()])));
+  return body.flatMap((r) => {
+    // Extra separators (such as unquoted decimal commas) shift every field
+    // that follows. Never silently truncate or pad a price row.
+    if (r.length !== keys.length) {
+      onMalformedRow?.();
+      return [];
+    }
+    return [Object.fromEntries(keys.map((k, i) => [k, r[i].trim()]))];
+  });
 }
