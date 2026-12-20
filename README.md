@@ -165,9 +165,18 @@ resets the database to an earlier migration to check the move to records, then m
    add yourself as the first admin (`supabase/seed-admin.example.sql`).
 2. In Supabase, **Authentication → URL Configuration**: set **Site URL** to the Vercel address and add
    it under **Redirect URLs**.
-3. In Supabase, **Authentication → Emails → SMTP Settings**: add your own email sender. Supabase's
-   built-in sender only emails members of your Supabase team, so invited people get no sign-in link
-   without it. A Gmail account with an app password works (host `smtp.gmail.com`, port 465).
+3. In Supabase, **Authentication → Emails → SMTP Settings**: turn on **Enable custom SMTP** and add
+   your own email sender. Supabase's built-in sender is for testing only: it only emails members of
+   your Supabase team, sends a handful of emails an hour, and can be slow enough that Supabase gives
+   up after about 10 seconds, so nobody gets a code and no account is saved. A Gmail account with an
+   app password works:
+   - **Sender email**: the Gmail address. **Sender name**: `Recipe Hub`.
+   - **Host** `smtp.gmail.com`, **Port** `465`, **Username** the Gmail address, **Password** an app
+     password (Google Account → Security → 2-Step Verification → App passwords; it needs 2-Step
+     Verification turned on).
+   - Save. Supabase then allows 30 emails an hour (**Authentication → Rate Limits**), which is plenty
+     for a family recipe book.
+   - Test it: open the app, enter your own email and check the code arrives within a few seconds.
 4. In Supabase, **Authentication → Emails**: paste `supabase/email-templates/magic-link.html` into the
    **Magic Link** template and `confirm-signup.html` into **Confirm signup** (first sign-in uses that
    one). They include the `{{ .Token }}` code; the subject line to use is at the top of each file.
@@ -183,6 +192,25 @@ in the `sabrinarobyn` Supabase organization, moved there on 20 Dec 2026 from the
 only new migrations. Steps 2 to 4 above are dashboard settings and must be set on this project too.
 The keep-alive workflow's `SUPABASE_URL` and `SUPABASE_KEY` secrets hold the same two values as
 Vercel's `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+
+#### When sign-in codes don't arrive
+
+The sign-in screen says what went wrong, and the browser console has Supabase's own answer. In
+Supabase, **Logs → Auth** shows each request.
+
+- **"Our email sender took too long"**: Supabase timed out handing the email to the sender (a 504
+  after about 10 seconds). Almost always the built-in sender: set up custom SMTP (step 3). With
+  custom SMTP on, check the host, port and password are right.
+- **"We couldn't email a code to that address"**: Supabase refused to send it. The built-in sender
+  only emails your Supabase team; set up custom SMTP (step 3).
+- **"Too many sign-in emails"**: the hourly email limit (**Authentication → Rate Limits**).
+- **"That email isn't on the invite list"**: add it under **People** in the app, or with
+  `supabase/seed-admin.example.sql` for the first admin.
+- Nothing works at all: a free Supabase project pauses after a week without use. Restore it from the
+  Supabase dashboard.
+- Every attempt hangs for about 10 seconds even with custom SMTP on: Supabase can't connect to the
+  sender. Check the host and port (Gmail: `smtp.gmail.com`, `465`). A wrong password fails at once
+  instead.
 
 ### Publishing on GitHub Pages
 

@@ -442,6 +442,10 @@ h3,
   flex-direction: column;
   gap: 12px;
 }
+.signin-error .btn-link {
+  color: inherit;
+  font-weight: 700;
+}
 .signin-card .signin-error {
   background: var(--pink);
 }

@@ -10,6 +10,7 @@ import lemon from "../assets/illustrations/ingredient-lemon.svg";
 import mushroom from "../assets/illustrations/ingredient-mushroom.svg";
 import tomato from "../assets/illustrations/ingredient-tomato.svg";
 import { currentAccount, onAuthChange, sendSignInLink, signOut, supabaseConfigured, verifySignInCode, type Account } from "../lib/supabase";
+import { sendOutcome, type SendOutcome } from "../lib/signInErrors";
 
 const AccountCtx = createContext<Account | null>(null);
 
@@ -109,13 +110,17 @@ const TILES: { src: string; bg: string; dish?: boolean }[] = [
 
 function SignIn() {
   const [email, setEmail] = useState("");
-  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "not-invited" | "rate-limited" | "error">("idle");
+  const [status, setStatus] = useState<"idle" | "sending" | SendOutcome>("idle");
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const send = async () => {
     if (!email.includes("@")) return;
     setStatus("sending");
-    setStatus(await sendSignInLink(email).catch(() => "error" as const));
+    setStatus(await sendSignInLink(email).catch((e: unknown) => sendOutcome(e instanceof Error ? e : { message: String(e) })));
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    void send();
   };
 
   const [code, setCode] = useState("");
@@ -133,8 +138,7 @@ function SignIn() {
   const resend = async () => {
     setCode("");
     setCodeStatus("idle");
-    setStatus("sending");
-    setStatus(await sendSignInLink(email).catch(() => "error" as const));
+    await send();
   };
 
   if (status === "sent")
@@ -243,13 +247,37 @@ function SignIn() {
               Too many sign-in emails just now. Please wait a few minutes and try again.
             </p>
           )}
+          {status === "timed-out" && (
+            <p className="signin-error" role="alert">
+              Our email sender took too long to answer, so no code was sent. Wait a minute, then <SendAgain onClick={send} />.
+            </p>
+          )}
+          {status === "not-delivered" && (
+            <p className="signin-error" role="alert">
+              We couldn't email a code to that address just now. Please try again later, and if it keeps happening let the person who shared
+              Recipe Hub with you know.
+            </p>
+          )}
+          {status === "offline" && (
+            <p className="signin-error" role="alert">
+              Couldn't reach Recipe Hub. Check your connection and <SendAgain onClick={send} />.
+            </p>
+          )}
           {status === "error" && (
             <p className="signin-error" role="alert">
-              Couldn't send the code. Check your connection and try again.
+              Something went wrong sending the code. Please <SendAgain onClick={send} />.
             </p>
           )}
         </form>
       </div>
     </main>
+  );
+}
+
+function SendAgain({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="btn-link" onClick={onClick}>
+      try again
+    </button>
   );
 }

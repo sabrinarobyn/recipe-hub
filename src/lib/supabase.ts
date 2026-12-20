@@ -6,6 +6,7 @@ import type { Profile } from "./profiles";
 import type { Review, ReviewPhoto } from "./kitchen";
 import { authorsFromRecords, editsFromRecords, recordChanges, type RecipeAuthors, type RecipeEdits, type RecipeRecord } from "./recipeRecords";
 import { catalogProductEdits, newProducts, productEditsWithAdded, type AddedProducts } from "./productRecords";
+import { sendOutcome, type SendOutcome } from "./signInErrors";
 import seedJson from "../data/seed.json";
 import type { Product, Seed } from "../types";
 
@@ -48,17 +49,14 @@ export function getClient(): Promise<SupabaseClient> {
   return clientPromise;
 }
 
-export async function sendSignInLink(email: string): Promise<"sent" | "not-invited" | "rate-limited" | "error"> {
+export async function sendSignInLink(email: string): Promise<SendOutcome> {
   const sb = await getClient();
   const { error } = await sb.auth.signInWithOtp({
     email: email.trim().toLowerCase(),
     options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname },
   });
-  if (!error) return "sent";
-  // The database refuses accounts for emails that aren't on the members list.
-  if (/database error|not_invited/i.test(error.message)) return "not-invited";
-  if (error.status === 429 || /rate limit/i.test(error.message)) return "rate-limited";
-  return "error";
+  if (error) console.warn("Recipe Hub: couldn't send the sign-in code", { status: error.status, code: error.code, message: error.message });
+  return sendOutcome(error);
 }
 
 /** Sign in with the 6-digit code from the email. */
