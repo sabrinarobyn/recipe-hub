@@ -99,18 +99,21 @@ reset.
 
 ## Brand
 
-A lively market: bold and playful on the main screens, calm and editorial on recipe pages.
+Follows the brand board in `docs/brand/recipe-hub-brand-board.webp`: friendly, fresh and a little
+playful, with the colour coming from the food.
 
-- **Colour**: cream paper (`#fbf1e6`) with deep tomato red (`#a0141e`) for headings and main actions,
-  papaya orange (`#e8622a`) for highlights and burnt orange (`#b04e1f`) behind the sign-in page. The
-  illustrations add leaf green, cobalt, lemon, pumpkin and radish pink. Tokens are at the top of
-  `src/styles.css`; dark mode is a deep plum-brown with papaya headings.
-- **Type**: Archivo, heavy and condensed, in capitals for headings, tabs, labels and buttons. EB
-  Garamond for recipe names and recipe pages. DM Sans for reading, DM Mono for small figures.
+- **Colour**: forest green (`#0d3f37`) on warm cream (`#fbf5ec`) for headings and main actions, and
+  sunshine yellow (`#f4bf2b`) for highlights and the New recipe button. The board's olive, lime, pink,
+  lavender and tomato colour the illustrations and small accents. Tomato red is kept for problems and
+  for removing things, so it stays rare. Tokens are at the top of `src/styles.css`; dark mode is a
+  deep forest green with lime as the accent.
+- **Type**: Fraunces with its soft axis turned up (a free stand-in for the board's Recoleta) for
+  headings and recipe names, Kalam for handwritten notes, DM Sans for reading, labels and buttons,
+  and DM Mono for small figures.
 - **Illustrations**: flat, cut-paper style produce (tomato, lemon, radish, pumpkin, aubergine, pear,
-  papaya, chilli, fennel, flower), drawn as inline SVG in `src/components/Brand.tsx`. They spill
-  beside the big home heading and over the top of the sign-in card, and fill the tile for recipes
-  without a photo. The logo is a papaya half and a tomato.
+  papaya, chilli, fennel, flower) in the board's colours, drawn as inline SVG in
+  `src/components/Brand.tsx`. They tumble beside the home heading and over the top of the sign-in
+  card, and fill the tile for recipes without a photo. The logo is a lemon and a pink radish.
 - **Shapes**: soft pills for buttons, chips and inputs, and generously rounded cards.
 - **Mockups**: the stand-in photos were generated with Canva's AI image tool in October 2026.
   `data/mockups.csv` maps each recipe to its Canva media id. They're small (about 200 × 150 px), so swap

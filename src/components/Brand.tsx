@@ -116,12 +116,12 @@ export function Sticker({ name, size = 48, className = "", style }: { name: Dood
   );
 }
 
-/** The logo: a papaya half and a tomato, overlapping. */
+/** The logo, as on the brand board: a lemon and a leafy pink radish, overlapping. */
 export function BrandMark({ size = 40, className = "" }: { size?: number; className?: string }) {
   return (
     <svg className={`brand-art ${className}`} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-      <g transform="translate(-2 -2) scale(0.78)">{ART.papaya}</g>
-      <g transform="translate(22 22) scale(0.64)">{ART.tomato}</g>
+      <g transform="translate(-4 14) scale(0.74) rotate(-40 32 32)">{ART.lemon}</g>
+      <g transform="translate(20 -2) scale(0.74)">{ART.radish}</g>
     </svg>
   );
 }

@@ -20,7 +20,7 @@ import type { Recipe } from "./types";
 const TABS = [
   { id: "recipes", label: "Recipes", icon: "book" },
   { id: "plan", label: "Plan", icon: "calendar" },
-  { id: "list", label: "Shopping list", icon: "cart" },
+  { id: "list", label: "Shopping list", short: "List", icon: "cart" },
   { id: "pantry", label: "Pantry", icon: "home" },
   { id: "prices", label: "Prices", icon: "tag" },
 ] as const;
@@ -102,7 +102,14 @@ export default function App() {
                 onClick={() => goTo(t.id)}
               >
                 <Icon name={t.icon} />
-                <span>{t.label}</span>
+                {"short" in t ? (
+                  <>
+                    <span className="tab-label-long">{t.label}</span>
+                    <span className="tab-label-short">{t.short}</span>
+                  </>
+                ) : (
+                  <span>{t.label}</span>
+                )}
                 {t.id === "plan" && weekCount > 0 && <span className="tab-count">{weekCount}</span>}
               </button>
             ))}
