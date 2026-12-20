@@ -176,6 +176,14 @@ resets the database to an earlier migration to check the move to records, then m
 
 Without those two variables the app builds exactly as before, saving to the browser.
 
+**The live site's Supabase project** is `recipe-hub` (ref `ioqezqoopfhdmqaxzajo`, region eu-west-1)
+in the `sabrinarobyn` Supabase organization, moved there on 20 Dec 2026 from the older project
+`foapnziovufaqagkumrf`. Its migration history matches the file names in `supabase/migrations/`, so
+`npx supabase link --project-ref ioqezqoopfhdmqaxzajo` followed by `npx supabase db push` applies
+only new migrations. Steps 2 to 4 above are dashboard settings and must be set on this project too.
+The keep-alive workflow's `SUPABASE_URL` and `SUPABASE_KEY` secrets hold the same two values as
+Vercel's `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY`.
+
 ### Publishing on GitHub Pages
 
 `.github/workflows/deploy.yml` tests, builds and deploys every push to `main`. To turn it on, go to
