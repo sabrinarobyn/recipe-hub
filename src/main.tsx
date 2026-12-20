@@ -7,6 +7,7 @@ import { ReviewsProvider } from "./components/Reviews";
 import { AppDataProvider } from "./lib/store";
 import "./styles.css";
 import "./colour-blocks.css";
+import "./laptop.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
