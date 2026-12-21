@@ -1,17 +1,22 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Open } from "../App";
-import { offerFor, onPromotion, priceOf } from "../lib/costing";
+import { basketTotals, compareStores, offerFor, onPromotion, priceOf, STORE_NAMES } from "../lib/costing";
 import { parseCsv, toCsv } from "../lib/csv";
-import { today } from "../lib/dates";
-import { packLabel, rand, shortDate, slugify } from "../lib/format";
+import { addDays, today } from "../lib/dates";
+import { ingredientDrawingFor } from "../lib/drawings";
+import { packLabel, rand, randTotal, shortDate, slugify } from "../lib/format";
+import { weekNetting } from "../lib/kitchen";
+import { cheaperAt, priceWeek, type Cheaper } from "../lib/prices";
 import { priceChecked, validProduct } from "../lib/validation";
 import { saveFile } from "../lib/storage";
-import { editState, seed, seedProductKeys, useApp } from "../lib/store";
-import type { Nutrition, Product, StoreOffer } from "../types";
+import { editState, emptyList, seed, seedProductKeys, useApp } from "../lib/store";
+import { LAPTOP, useMedia } from "../lib/useMedia";
+import type { Nutrition, Product, StoreId, StoreOffer } from "../types";
+import { Button, Chip, DeleteButton, Empty, Letter, Row, RoundButton, Segmented } from "./blocks";
 import { ConfirmButton, Icon, Modal, NumberField } from "./ui";
-import { HeldPrices } from "./HeldPrices";
+import { HeldPricesBlock, PriceCheck, useHeldPrices } from "./HeldPrices";
 
-type Filter = "all" | "promo" | "mine" | "unused" | "planned" | "cheaper" | "nomatch";
+type Filter = "week" | "all" | "promo" | "mine" | "unused" | "planned" | "cheaper" | "nomatch";
 
 export function unitPrice(p: Product, price: number | null): string {
   if (price == null || !p.packSize) return "–";
@@ -29,15 +34,55 @@ export function checkersSaving(p: Product, basis: "today" | "regular"): number |
   return w.price / w.packSize - c.price / c.packSize;
 }
 
-const MATCH_LABEL: Record<StoreOffer["match"], string> = { same: "Same", similar: "Similar", none: "No match" };
+/** Checkers price for the same amount as the Woolworths pack, or null with no real match. */
+function checkersForPack(p: Product, basis: "today" | "regular"): number | null {
+  const w = offerFor(p, "woolworths", basis);
+  const c = offerFor(p, "checkers", basis);
+  if (c.fallback || c.price == null || !c.packSize || !w.packSize) return null;
+  return (c.price / c.packSize) * w.packSize;
+}
+
+/** A product's round picture: its ingredient drawing, or its first letter. */
+export function ProductPicture({ name }: { name: string }) {
+  const drawing = ingredientDrawingFor(name);
+  return drawing ? (
+    <span className="pr-pic">
+      <img src={drawing} alt="" loading="lazy" />
+    </span>
+  ) : (
+    <Letter text={name} />
+  );
+}
 
 export function PricesView({ open }: { open: Open }) {
   const { catalog, data, actions, canEditBook } = useApp();
+  const wide = useMedia(LAPTOP);
   const [q, setQ] = useState("");
   const [section, setSection] = useState("All");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [more, setMore] = useState(false);
   const [editing, setEditing] = useState<Product | "new" | null>(null);
+  const [checking, setChecking] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const heldPrices = useHeldPrices(open.notify);
+  const closeCheck = useCallback(() => setChecking(false), []);
+
+  // The week the top block compares, and its shopping list at both stores.
+  const { monday: week, next } = priceWeek(today());
+  const weekName = next ? "next week" : "this week";
+  const end = addDays(week, 6);
+  const entries = useMemo(
+    () => data.plan.filter((e) => e.date >= week && e.date <= end && catalog.recipes.has(e.recipeId)),
+    [data.plan, week, end, catalog],
+  );
+  const wl = data.lists[week] ?? emptyList();
+  const netting = useMemo(() => weekNetting(data.pantry, week, wl), [data.pantry, week, wl]);
+  const comparison = useMemo(() => compareStores(entries, catalog, netting), [entries, catalog, netting]);
+  const totals = basketTotals(comparison, wl.extras);
+  const inWeek = useMemo(
+    () => new Set(comparison.woolworths.items.filter((i) => !i.coveredByPantry).map((i) => i.product.key)),
+    [comparison],
+  );
+  const [filter, setFilter] = useState<Filter>(() => (inWeek.size ? "week" : "all"));
 
   const usage = useMemo(() => {
     const m = new Map<string, Set<string>>();
@@ -61,15 +106,13 @@ export function PricesView({ open }: { open: Open }) {
 
   const sections = useMemo(() => [...new Set(catalog.productList.map((p) => p.section))].sort(), [catalog]);
   const edited = Object.keys(data.productEdits).length;
-  const promos = catalog.productList.filter(onPromotion).length;
-  const cheaper = catalog.productList.filter((p) => (checkersSaving(p, catalog.basis) ?? 0) > 1e-9).length;
-  const noMatch = catalog.productList.filter((p) => !p.checkers || p.checkers.match === "none").length;
 
   const shown = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return catalog.productList
       .filter((p) => {
         if (section !== "All" && p.section !== section) return false;
+        if (filter === "week" && !inWeek.has(p.key)) return false;
         if (filter === "promo" && !onPromotion(p)) return false;
         if (filter === "mine" && !(p.key in data.productEdits)) return false;
         if (filter === "unused" && usage.has(p.key)) return false;
@@ -79,7 +122,7 @@ export function PricesView({ open }: { open: Open }) {
         return !needle || p.name.toLowerCase().includes(needle) || p.key.includes(needle);
       })
       .sort((a, b) => a.name.localeCompare(b.name));
-  }, [catalog, q, section, filter, data.productEdits, usage, planned]);
+  }, [catalog, q, section, filter, data.productEdits, usage, planned, inWeek]);
 
   const exportCsv = async () => {
     const rows = catalog.productList.map((p) => ({
@@ -207,207 +250,186 @@ export function PricesView({ open }: { open: Open }) {
     open.notify(`Updated ${updated} product${updated === 1 ? "" : "s"}, added ${added}${skipped ? `, skipped ${skipped} row${skipped === 1 ? "" : "s"}` : ""}.`);
   };
 
-  const setPrice = (p: Product, field: "today" | "regular", value: number | null) => {
-    actions.updatePrice(p.key, field, value, today());
-  };
+
+  const store: StoreId = catalog.store ?? "woolworths";
+  const other: StoreId = store === "checkers" ? "woolworths" : "checkers";
+  const editProduct = canEditBook ? (p: Product) => setEditing(p) : undefined;
+
+  const fileInput = (
+    <input
+      ref={fileRef}
+      id="price-import"
+      type="file"
+      accept=".csv,text/csv"
+      hidden
+      onChange={(e) => {
+        const f = e.target.files?.[0];
+        if (f) importCsv(f);
+        e.target.value = "";
+      }}
+    />
+  );
+  const download = (
+    <Button kind="quiet" className="pr-file-btn" onClick={exportCsv}>
+      <Icon name="download" /> Download prices
+    </Button>
+  );
+  const upload = canEditBook && (
+    <Button kind="quiet" className="pr-file-btn" onClick={() => fileRef.current?.click()}>
+      <Icon name="upload" /> Upload prices
+    </Button>
+  );
+
+  const answer = entries.length === 0 ? (
+    <Empty
+      title={`Nothing planned for ${weekName} yet`}
+      colour="sky"
+      action={
+        <Button kind="in-block" onClick={() => open.addToPlan(null, week < today() ? today() : week)}>
+          Plan a meal
+        </Button>
+      }
+    >
+      Plan a meal and this shows what {weekName} costs at Woolworths and at Checkers.
+    </Empty>
+  ) : (
+    <StoreAnswer comparison={comparison} totals={totals} store={store} other={other} weekName={weekName} unpricedExtras={wl.extras.some((x) => x.price == null)} />
+  );
+
+  const cheaperCheckers = cheaperAt(comparison, "checkers");
+  const cheaperWoolworths = cheaperAt(comparison, "woolworths");
+
+  const settings = (
+    <section className="cb-block pr-settings" aria-label="Price settings">
+      <h2 className="cb-block-title">Which prices should we use?</h2>
+      <Segmented
+        label="Price basis"
+        options={[
+          { id: "today", label: "On the shelf" },
+          { id: "regular", label: "Without promotions" },
+        ]}
+        value={catalog.basis}
+        onChange={(b) => actions.setPriceBasis(b)}
+      />
+      <p className="pr-note">
+        Woolworths prices from {shortDate(seed.pricesCaptured)}
+        {seed.checkersCaptured && <>, Checkers from {shortDate(seed.checkersCaptured)}</>}
+        {edited > 0 && <>. {edited} changed here since</>}.{" "}
+        {!canEditBook && "Only people who can edit change prices."}
+      </p>
+      {!wide && (
+        <div className="pr-file">
+          {download}
+          {upload}
+        </div>
+      )}
+    </section>
+  );
+
+  const chips: [Filter, string][] = [
+    ...(inWeek.size ? [["week", next ? "Next week" : "This week"] as [Filter, string]] : []),
+    ["all", "Everything"],
+    ["promo", "On promotion"],
+    ["cheaper", "Cheaper at Checkers"],
+  ];
+  const moreChips: [Filter, string][] = [
+    ["planned", "In upcoming meals"],
+    ["mine", "Changed by me"],
+    ["unused", "Not in any recipe"],
+    ["nomatch", "No Checkers match"],
+  ];
 
   return (
-    <section className="view">
-      <div className="view-head">
-        <div>
-          <h1>Prices</h1>
-          <p className="lede">
-            {catalog.productList.length} products. Woolworths prices captured {shortDate(seed.pricesCaptured)}
-            {seed.checkersCaptured && <>, Checkers equivalents {shortDate(seed.checkersCaptured)}</>}
-            {edited > 0 && <>; {edited} updated since</>}.{" "}
-            {canEditBook ? "Type a new price and every recipe, plan and list updates." : "Prices are kept up to date by the owner."}
-          </p>
-        </div>
-        <div className="head-actions">
-          <button className="btn" onClick={exportCsv}>
-            <Icon name="download" /> Export CSV
-          </button>
-          {canEditBook && (
-            <button className="btn" onClick={() => fileRef.current?.click()}>
-              <Icon name="upload" /> Import CSV
-            </button>
-          )}
-          <input
-            ref={fileRef}
-            id="price-import"
-            type="file"
-            accept=".csv,text/csv"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) importCsv(f);
-              e.target.value = "";
-            }}
-          />
-          {canEditBook && (
-            <button className="btn btn-primary" onClick={() => setEditing("new")}>
-              <Icon name="plus" /> Add product
-            </button>
-          )}
-        </div>
+    <section className="view pr">
+      <div className="pr-head">
+        <h1>Prices</h1>
+        {fileInput}
+        {wide ? (
+          <div className="pr-head-buttons">
+            {download}
+            {upload}
+            {canEditBook && (
+              <Button kind="main" onClick={() => setEditing("new")}>
+                <Icon name="plus" /> Add a product
+              </Button>
+            )}
+          </div>
+        ) : (
+          canEditBook && <RoundButton icon="plus" label="Add a product" onClick={() => setEditing("new")} />
+        )}
       </div>
 
-      <HeldPrices notify={open.notify} />
-
-      <div className="basis-bar">
-        <span className="field-label">Cost recipes using</span>
-        <div className="seg" role="group" aria-label="Price basis">
-          <button className={catalog.basis === "today" ? "active" : ""} onClick={() => actions.setPriceBasis("today")}>
-            Shelf price (with promos)
-          </button>
-          <button className={catalog.basis === "regular" ? "active" : ""} onClick={() => actions.setPriceBasis("regular")}>
-            Regular price
-          </button>
-        </div>
-        <span className="hint">
-          {promos} products are on promotion at Woolworths. {cheaper} are cheaper at Checkers; {noMatch} have no Checkers match.
-        </span>
+      <div className="pr-top">
+        {answer}
+        {!wide && <HeldPricesBlock count={heldPrices.held.length} onOpen={() => setChecking(true)} />}
+        {cheaperCheckers.length > 0 && <CheaperList title="Cheaper at Checkers" colour="cb-lime" rows={cheaperCheckers} onOpen={editProduct} />}
+        {cheaperWoolworths.length > 0 && <CheaperList title="Cheaper at Woolworths" colour="cb-pink" rows={cheaperWoolworths} onOpen={editProduct} />}
       </div>
-
-      <div className="toolbar">
-        <label className="search">
-          <Icon name="search" />
-          <input id="price-search" type="search" placeholder="Search products" value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
-        <select id="price-section" className="input" value={section} onChange={(e) => setSection(e.target.value)} aria-label="Section">
-          <option>All</option>
-          {sections.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <select id="price-filter" className="input" value={filter} onChange={(e) => setFilter(e.target.value as Filter)} aria-label="Show">
-          <option value="all">All products</option>
-          <option value="planned">In upcoming meals</option>
-          <option value="promo">On promotion</option>
-          <option value="mine">Changed by me</option>
-          <option value="unused">Not in any recipe</option>
-          <option value="cheaper">Cheaper at Checkers</option>
-          <option value="nomatch">No Checkers match</option>
-        </select>
-      </div>
-
-      <div className="price-list" role="table" aria-label="Products">
-        <div className="price-row price-head" role="row">
-          <span role="columnheader">Product</span>
-          <span role="columnheader">Pack</span>
-          <span role="columnheader">Shelf price</span>
-          <span role="columnheader">Regular</span>
-          <span role="columnheader">Unit price</span>
-          <span role="columnheader">Checkers</span>
-          <span role="columnheader">Checked</span>
-          <span role="columnheader" className="sr-only">
-            Edit
-          </span>
+      {wide ? (
+        <div className={`pr-mid${heldPrices.held.length ? "" : " is-one"}`}>
+          <HeldPricesBlock count={heldPrices.held.length} onOpen={() => setChecking(true)} />
+          {settings}
         </div>
-        {shown.map((p) => {
-          const state = editState(data.productEdits, seedProductKeys, p.key);
-          const used = usage.get(p.key)?.size ?? 0;
-          const saving = checkersSaving(p, catalog.basis);
-          const c = p.checkers;
-          return (
-            <div key={p.key} className={`price-row${onPromotion(p) ? " is-promo" : ""}`} role="row">
-              <span className="p-name" role="cell">
-                <span className="p-title">
-                  {p.link ? (
-                    <a href={p.link} target="_blank" rel="noreferrer" title="Open on woolworths.co.za">
-                      {p.name}
-                    </a>
-                  ) : (
-                    p.name
-                  )}
-                  {onPromotion(p) && <span className="flag flag-promo">Promo</span>}
-                  {state && <span className={`badge badge-${state}`}>{state === "new" ? "Yours" : "Edited"}</span>}
-                </span>
-                <span className="p-sub">
-                  {p.section} · {used ? `${used} recipe${used > 1 ? "s" : ""}` : "not in any recipe"}
-                  {p.note && ` · ${p.note}`}
-                </span>
-              </span>
-              <span className="p-pack num" role="cell">
-                {packLabel(p.packSize, p.unit)}
-              </span>
-              <span className="p-price" role="cell">
-                <span className="cell-label">Shelf</span>
-                {canEditBook ? (
-                  <span className="money-input">
-                    <span>R</span>
-                    <NumberField id={`today-${p.key}`} value={p.today} onCommit={(n) => setPrice(p, "today", n)} ariaLabel={`Shelf price for ${p.name}`} />
-                  </span>
-                ) : (
-                  <span className="num">{rand(p.today)}</span>
-                )}
-              </span>
-              <span className="p-price" role="cell">
-                <span className="cell-label">Regular</span>
-                {canEditBook ? (
-                  <span className="money-input">
-                    <span>R</span>
-                    <NumberField id={`regular-${p.key}`} value={p.regular} onCommit={(n) => setPrice(p, "regular", n)} ariaLabel={`Regular price for ${p.name}`} />
-                  </span>
-                ) : (
-                  <span className="num">{rand(p.regular)}</span>
-                )}
-              </span>
-              <span className="p-unit num" role="cell">
-                {unitPrice(p, priceOf(p, catalog.basis))}
-              </span>
-              <span className="p-checkers" role="cell">
-                <span className="cell-label">Checkers</span>
-                {c && c.match !== "none" ? (
-                  <>
-                    {canEditBook ? (
-                      <span className="money-input">
-                        <span>R</span>
-                        <NumberField
-                          id={`checkers-${p.key}`}
-                          value={c.price}
-                          onCommit={(n) => actions.updateCheckersPrice(p.key, n, today())}
-                          ariaLabel={`Checkers price for ${p.name}`}
-                        />
-                      </span>
-                    ) : (
-                      <span className="num">{rand(c.price)}</span>
-                    )}
-                    <span className="p-sub c-name" title={c.note || undefined}>
-                      {c.link ? (
-                        <a href={c.link} target="_blank" rel="noreferrer" title="Open on checkers.co.za">
-                          {c.name}
-                        </a>
-                      ) : (
-                        c.name
-                      )}
-                    </span>
-                    <span className="c-flags">
-                      <span className={`badge badge-match-${c.match}`}>{MATCH_LABEL[c.match]}</span>
-                      {saving != null && saving > 1e-9 && <span className="flag flag-good">Cheaper</span>}
-                      {c.regular != null && c.price != null && c.price < c.regular && <span className="flag flag-promo">Promo</span>}
-                    </span>
-                  </>
-                ) : (
-                  <span className="p-sub">{c ? "No equivalent found" : "Not researched"}</span>
-                )}
-              </span>
-              <span className={`p-date${p.updated !== seed.pricesCaptured ? " is-new" : ""}`} role="cell">
-                {shortDate(p.updated)}
-              </span>
-              <span role="cell" className="p-edit">
-                {canEditBook && (
-                  <button className="icon-btn" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>
-                    <Icon name="edit" />
-                  </button>
-                )}
-              </span>
+      ) : null}
+
+      <section className="pr-all" aria-labelledby="pr-all-title">
+        <div className="pr-all-head">
+          <h2 id="pr-all-title" className="pr-all-title">
+            All {catalog.productList.length} products
+          </h2>
+          <label className="pr-search">
+            <Icon name="search" />
+            <input id="price-search" type="search" placeholder="Find a product" value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
+          <div className="pr-chips" role="group" aria-label="Show">
+            {chips.map(([id, label]) => (
+              <Chip key={id} chosen={filter === id} onClick={() => setFilter(id)}>
+                {label}
+              </Chip>
+            ))}
+            <Chip chosen={more} aria-expanded={more} onClick={() => setMore((m) => !m)}>
+              More
+            </Chip>
+          </div>
+          {more && (
+            <div className="pr-more">
+              <label className="pr-section">
+                <span>Shop section</span>
+                <select id="price-section" className="input" value={section} onChange={(e) => setSection(e.target.value)}>
+                  <option>All</option>
+                  {sections.map((s) => (
+                    <option key={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
+              <div className="pr-chips" role="group" aria-label="More filters">
+                {moreChips.map(([id, label]) => (
+                  <Chip key={id} chosen={filter === id} onClick={() => setFilter(filter === id ? "all" : id)}>
+                    {label}
+                  </Chip>
+                ))}
+              </div>
             </div>
-          );
-        })}
-        {shown.length === 0 && <p className="muted pad">No products match.</p>}
-      </div>
+          )}
+        </div>
+        {shown.length === 0 ? (
+          <p className="pr-none">No products match.</p>
+        ) : wide ? (
+          <ProductTable products={shown} onOpen={editProduct} usage={usage} />
+        ) : (
+          <ul className="pr-list">
+            {shown.map((p) => (
+              <li key={p.key}>
+                <ProductRow product={p} onOpen={editProduct} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
+      {!wide && settings}
+
+      {checking && <PriceCheck {...heldPrices} onClose={closeCheck} />}
       {editing && (
         <ProductEditor
           product={editing === "new" ? null : editing}
@@ -417,6 +439,220 @@ export function PricesView({ open }: { open: Open }) {
         />
       )}
     </section>
+  );
+}
+
+/** "3 packs of 600 g", or just "200 ml" for one pack. */
+function packsLabel(packs: number | null, size: number | null, unit: string): string {
+  const pack = packLabel(size, unit);
+  return packs && packs > 1 ? `${packs} packs of ${pack}` : "1 pack";
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The answer: which store is cheaper for the week, with a bar for each way to shop. */
+function StoreAnswer({
+  comparison,
+  totals,
+  store,
+  other,
+  weekName,
+  unpricedExtras,
+}: {
+  comparison: ReturnType<typeof compareStores>;
+  totals: ReturnType<typeof basketTotals>;
+  store: StoreId;
+  other: StoreId;
+  weekName: string;
+  unpricedExtras: boolean;
+}) {
+  const mine = totals[store];
+  const theirs = totals[other];
+  let headline: string;
+  if (mine != null && theirs != null) {
+    const diff = theirs - mine;
+    headline =
+      Math.abs(diff) < 1
+        ? `Both shops cost about the same for ${weekName}`
+        : `${STORE_NAMES[diff < 0 ? other : store]} is ${randTotal(Math.abs(diff))} cheaper for ${weekName}`;
+  } else if (mine != null) headline = `${cap(weekName)} costs ${randTotal(mine)} at ${STORE_NAMES[store]}`;
+  else if (theirs != null) headline = `${cap(weekName)} costs ${randTotal(theirs)} at ${STORE_NAMES[other]}`;
+  else headline = `Some prices for ${weekName} are missing`;
+
+  const both = comparison.byProduct.size;
+  const showSplit = totals.split != null && comparison.splitCheckers > 0 && comparison.splitCheckers < both;
+  const bars: { label: string; value: number | null; store?: StoreId }[] = [
+    { label: `${STORE_NAMES[store]}, your store`, value: mine, store },
+    { label: STORE_NAMES[other], value: theirs, store: other },
+    ...(showSplit ? [{ label: "Best of both, two trips", value: totals.split }] : []),
+  ];
+  const max = Math.max(...bars.map((b) => b.value ?? 0), 1);
+  const missing = (["woolworths", "checkers"] as const).filter((s) => totals[s] == null);
+  const noMatch = comparison.checkers.fallbacks;
+
+  return (
+    <section className="cb-block cb-sky pr-answer" aria-label="Which shop is cheaper">
+      <h2 className="pr-answer-title">{headline}</h2>
+      <ul className="pr-bars">
+        {bars.map((b) => (
+          <li key={b.label}>
+            <span className="pr-bar-label">
+              <span>{b.label}</span>
+              <strong className="num">{b.value != null ? randTotal(b.value) : "Not known"}</strong>
+            </span>
+            {b.value != null && (
+              <span className="pr-bar" aria-hidden="true">
+                <span style={{ width: `${Math.max(4, (b.value / max) * 100)}%` }} />
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {(noMatch > 0 || missing.length > 0) && (
+        <p className="pr-note">
+          {noMatch > 0 &&
+            `${noMatch} thing${noMatch === 1 ? " has" : "s have"} no Checkers match, so ${noMatch === 1 ? "it counts" : "they count"} at the Woolworths price. `}
+          {missing.length > 0 &&
+            `${missing.length === 2 ? "Both shops are" : `${STORE_NAMES[missing[0]]} is`} missing ${unpricedExtras ? "a price for an extra or a product" : "some prices"}, so there’s no full total${missing.length === 2 ? "" : " there"} yet.`}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function CheaperList({ title, colour, rows, onOpen }: { title: string; colour: string; rows: Cheaper[]; onOpen?: (p: Product) => void }) {
+  return (
+    <section className={`cb-block ${colour} pr-cheaper`} aria-label={title}>
+      <h2 className="cb-block-title">{title}</h2>
+      <ul>
+        {rows.map(({ item, dearer, cheaper, saving }) => (
+          <li key={item.product.key}>
+            <Row
+              picture={<ProductPicture name={item.product.name} />}
+              name={item.product.name}
+              facts={packsLabel(item.packs, item.offer.packSize, item.product.unit)}
+              end={
+                <span className="pr-saving">
+                  <strong>{randTotal(saving)} less</strong>
+                  <span>
+                    {randTotal(dearer)} → {randTotal(cheaper)}
+                  </span>
+                </span>
+              }
+              onClick={onOpen ? () => onOpen(item.product) : undefined}
+              label={onOpen ? `Change ${item.product.name}` : undefined}
+            />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function promoFact(p: Product): string | null {
+  return onPromotion(p) && p.regular != null ? `On promotion, usually ${rand(p.regular)}` : null;
+}
+
+function checkersCell(p: Product, basis: "today" | "regular"): ReactNode {
+  const c = offerFor(p, "checkers", basis);
+  if (c.fallback) return <span className="pr-nomatch">{p.checkers ? "No match" : "–"}</span>;
+  return rand(c.price);
+}
+
+function ProductRow({ product: p, onOpen }: { product: Product; onOpen?: (p: Product) => void }) {
+  const { catalog } = useApp();
+  return (
+    <Row
+      picture={<ProductPicture name={p.name} />}
+      name={p.name}
+      facts={promoFact(p) ?? p.section}
+      end={
+        <span className="pr-pair">
+          <span>
+            <small>Woolworths</small>
+            <strong className="num">{rand(priceOf(p, catalog.basis))}</strong>
+          </span>
+          <span>
+            <small>Checkers</small>
+            <strong className="num">{checkersCell(p, catalog.basis)}</strong>
+          </span>
+        </span>
+      }
+      onClick={onOpen ? () => onOpen(p) : undefined}
+      label={onOpen ? `Change ${p.name}` : undefined}
+    />
+  );
+}
+
+function ProductTable({ products, onOpen, usage }: { products: Product[]; onOpen?: (p: Product) => void; usage: Map<string, Set<string>> }) {
+  const { catalog, data } = useApp();
+  return (
+    <table className="pr-table">
+      <thead>
+        <tr>
+          <th scope="col">Product</th>
+          <th scope="col">Pack</th>
+          <th scope="col" className="num">
+            Woolworths
+          </th>
+          <th scope="col" className="num">
+            Checkers
+          </th>
+          <th scope="col">Difference</th>
+          <th scope="col">
+            <span className="sr-only">Change</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {products.map((p) => {
+          const w = priceOf(p, catalog.basis);
+          const c = checkersForPack(p, catalog.basis);
+          const diff = w != null && c != null ? w - c : null;
+          const state = editState(data.productEdits, seedProductKeys, p.key);
+          const used = usage.get(p.key)?.size ?? 0;
+          const facts = [promoFact(p), state === "new" ? "Added by you" : state === "edited" ? "Changed by you" : null, used ? null : "Not in any recipe"].filter(Boolean);
+          return (
+            <tr key={p.key}>
+              <td>
+                <span className="pr-cell-name">
+                  <span className="cb-row-pic">
+                    <ProductPicture name={p.name} />
+                  </span>
+                  <span>
+                    <strong>
+                      {p.link ? (
+                        <a href={p.link} target="_blank" rel="noreferrer" title="Open on woolworths.co.za">
+                          {p.name}
+                        </a>
+                      ) : (
+                        p.name
+                      )}
+                    </strong>
+                    {facts.length > 0 && <small>{facts.join(". ")}</small>}
+                  </span>
+                </span>
+              </td>
+              <td>{packLabel(p.packSize, p.unit)}</td>
+              <td className="num">
+                <strong>{rand(w)}</strong>
+              </td>
+              <td className="num">
+                <strong>{checkersCell(p, catalog.basis)}</strong>
+              </td>
+              <td>{diff == null ? "–" : Math.abs(diff) < 0.5 ? "Same price" : `${randTotal(Math.abs(diff))} less at ${diff > 0 ? "Checkers" : "Woolworths"}`}</td>
+              <td className="pr-change">
+                {onOpen && (
+                  <button type="button" className="pr-change-btn" onClick={() => onOpen(p)} aria-label={`Change ${p.name}`}>
+                    Change
+                  </button>
+                )}
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -450,6 +686,7 @@ export function ProductEditor({
     product ?? { key: "", name: "", today: null, regular: null, packSize: null, unit: "g", note: "", link: "", section: "Pantry", updated: today() },
   );
   const [error, setError] = useState("");
+  const [showNutrition, setShowNutrition] = useState(false);
   const sections = [...new Set(catalog.productList.map((p) => p.section))].sort();
   const set = (patch: Partial<Product>) => setDraft((d) => ({ ...d, ...patch }));
   const blankOffer: StoreOffer = { name: "", packSize: null, price: null, regular: null, link: "", match: "similar", note: "", updated: today() };
@@ -495,170 +732,262 @@ export function ProductEditor({
     onClose();
   };
 
+
+  const checkedWhen = product ? (product.updated === today() ? "today" : shortDate(product.updated)) : null;
+  const usedText = usedIn === 0 ? "Not in any recipe yet." : `In ${usedIn} recipe${usedIn === 1 ? "" : "s"}.`;
+  const unitWord = draft.unit || "unit";
+  const per = draft.unit === "ml" ? "ml" : "g";
+  const nutritionOpen = showNutrition || !!draft.nutrition;
+  const match = cOffer?.match ?? (isNew ? "similar" : "none");
+
+  const money = (id: string, label: string, value: number | null | undefined, onCommit: (n: number | null) => void, placeholder?: string) => (
+    <div className="cb-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="cb-input">
+        <span className="cb-unit pe-rand">R</span>
+        <NumberField id={id} className="" value={value ?? null} onCommit={onCommit} placeholder={placeholder} />
+      </div>
+    </div>
+  );
+  const amount = (id: string, label: string, value: number | null | undefined, onCommit: (n: number | null) => void, placeholder?: string) => (
+    <div className="cb-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="cb-input">
+        <NumberField id={id} className="" value={value ?? null} onCommit={onCommit} placeholder={placeholder} />
+        <span className="cb-unit">{unitWord}</span>
+      </div>
+    </div>
+  );
+  const text = (id: string, label: string, value: string, onChange: (v: string) => void, extra?: { placeholder?: string; list?: string; autoFocus?: boolean }) => (
+    <div className="cb-field">
+      <label htmlFor={id}>{label}</label>
+      <div className="cb-input">
+        <input id={id} value={value} onChange={(e) => onChange(e.target.value)} {...extra} />
+      </div>
+    </div>
+  );
+
   return (
     <Modal
-      title={isNew ? "Add a product" : "Edit product"}
+      title={isNew ? "Add a product" : draft.name || "Change a product"}
       onClose={onClose}
+      className="pm-page pe-page"
+      labelledBy="pe-title"
       footer={
-        <>
-          {!isNew && (
-            <div className="foot-left">
-              {state === "edited" && (
-                <ConfirmButton
-                  onConfirm={() => {
-                    actions.resetProduct(product!.key);
-                    notify("Restored the spreadsheet values");
-                    onClose();
-                  }}
-                >
-                  Undo my changes
-                </ConfirmButton>
-              )}
-              {usedIn === 0 && (
-                <ConfirmButton
-                  onConfirm={() => {
-                    actions.deleteProduct(product!.key);
-                    notify(`Deleted ${product!.name}`);
-                    onClose();
-                  }}
-                >
-                  <Icon name="trash" /> Delete
-                </ConfirmButton>
-              )}
-            </div>
-          )}
-          <button className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn btn-primary" onClick={save}>
-            {isNew ? "Add product" : "Save"}
-          </button>
-        </>
+        <Button kind="main" onClick={save}>
+          {isNew ? "Add product" : "Save"}
+        </Button>
       }
     >
-      <div className="form-grid">
-        <label className="field span-2">
-          <span className="field-label">Product name, as on woolworths.co.za</span>
-          <input id="product-name" className="input" value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Plain South African Feta Cheese 100 g" autoFocus={isNew} />
-        </label>
-        <label className="field">
-          <span className="field-label">Pack size</span>
-          <NumberField id="product-pack" value={draft.packSize} onCommit={(n) => set({ packSize: n })} placeholder="500" />
-        </label>
-        <label className="field">
-          <span className="field-label">Measured in</span>
-          <input id="product-unit" className="input" list="unit-options" value={draft.unit} onChange={(e) => set({ unit: e.target.value.trim() })} />
-          <datalist id="unit-options">
-            {UNITS.map((u) => (
-              <option key={u} value={u} />
-            ))}
-          </datalist>
-        </label>
-        <p className="hint span-2">
-          Recipes enter amounts in this unit. A 500 g pack is <strong>500</strong> + <strong>g</strong>; a 6-pack of eggs is <strong>6</strong> + <strong>ea</strong>.
-        </p>
-        <label className="field">
-          <span className="field-label">Shelf price (R)</span>
-          <NumberField id="product-today" value={draft.today} onCommit={(n) => set({ today: n })} placeholder="0.00" />
-        </label>
-        <label className="field">
-          <span className="field-label">Regular price (R)</span>
-          <NumberField id="product-regular" value={draft.regular} onCommit={(n) => set({ regular: n })} placeholder="Same as shelf" />
-        </label>
-        <label className="field">
-          <span className="field-label">Shop section</span>
-          <input id="product-section" className="input" list="section-options" value={draft.section} onChange={(e) => set({ section: e.target.value })} />
-          <datalist id="section-options">
-            {sections.map((s) => (
-              <option key={s} value={s} />
-            ))}
-          </datalist>
-        </label>
-        <label className="field">
-          <span className="field-label">Link (optional)</span>
-          <input id="product-link" className="input" value={draft.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://www.woolworths.co.za/…" />
-        </label>
-        <label className="field span-2">
-          <span className="field-label">Note (optional)</span>
-          <input id="product-note" className="input" value={draft.note} onChange={(e) => set({ note: e.target.value })} placeholder="e.g. 1 onion taken as 150 g" />
-        </label>
-        <h3 className="sub-head span-2">Checkers equivalent</h3>
-        <p className="hint span-2">
-          Used for the store comparison. Enter the pack size in <strong>{draft.unit || "the unit above"}</strong>, the same unit as the
-          Woolworths pack (a 1 kg bag is <strong>1000</strong> when the unit is g).
-        </p>
-        <label className="field">
-          <span className="field-label">Match</span>
-          <select id="checkers-match" className="input" value={cOffer?.match ?? "similar"} onChange={(e) => setC({ match: e.target.value as StoreOffer["match"] })}>
-            <option value="same">Same product</option>
-            <option value="similar">Similar (other brand or size)</option>
-            <option value="none">No equivalent at Checkers</option>
-          </select>
-        </label>
-        {cOffer?.match !== "none" && (
-          <>
-            <label className="field">
-              <span className="field-label">Checkers product name</span>
-              <input id="checkers-name" className="input" value={cOffer?.name ?? ""} onChange={(e) => setC({ name: e.target.value })} placeholder="e.g. Fairview Feta 200 g" />
-            </label>
-            <label className="field">
-              <span className="field-label">Checkers pack size ({draft.unit || "unit"})</span>
-              <NumberField id="checkers-pack" value={cOffer?.packSize ?? null} onCommit={(n) => setC({ packSize: n })} placeholder="500" />
-            </label>
-            <label className="field">
-              <span className="field-label">Checkers price (R)</span>
-              <NumberField id="checkers-price" value={cOffer?.price ?? null} onCommit={(n) => setC({ price: n })} placeholder="0.00" />
-            </label>
-            <label className="field">
-              <span className="field-label">Checkers regular price (R, optional)</span>
-              <NumberField id="checkers-regular" value={cOffer?.regular ?? null} onCommit={(n) => setC({ regular: n })} placeholder="If on promotion" />
-            </label>
-            <label className="field">
-              <span className="field-label">Checkers link (optional)</span>
-              <input id="checkers-link" className="input" value={cOffer?.link ?? ""} onChange={(e) => setC({ link: e.target.value })} placeholder="https://www.checkers.co.za/…" />
-            </label>
-          </>
-        )}
-        <label className="field span-2">
-          <span className="field-label">Checkers note (optional)</span>
-          <input id="checkers-note" className="input" value={cOffer?.note ?? ""} onChange={(e) => setC({ note: e.target.value })} placeholder="e.g. sold per kg, priced for 500 g" />
-        </label>
-        <h3 className="sub-head span-2">Nutrition per 100 {draft.unit === "ml" ? "ml" : "g"}</h3>
-        <p className="hint span-2">
-          Copy these from the pack's nutrition label (enter kJ or kcal, the other fills in). They're used for the calories and macros of
-          every recipe with this product.
-        </p>
-        <div className="nutrition-fields span-2">
-          <label className="field">
-            <span className="field-label">Energy (kJ)</span>
-            <NumberField
-              id="product-kj"
-              value={draft.nutrition ? Math.round(draft.nutrition.kcal * 4.184) : null}
-              onCommit={(n) => set({ nutrition: { ...(draft.nutrition ?? EMPTY_NUTRITION), kcal: Math.round(((n ?? 0) / 4.184) * 10) / 10 } })}
-              placeholder="0"
-            />
-          </label>
-          {NUTRIENTS.map(([field, label]) => (
-            <label className="field" key={field}>
-              <span className="field-label">{label}</span>
-              <NumberField
-                id={`product-${field}`}
-                value={draft.nutrition?.[field] ?? null}
-                onCommit={(n) => set({ nutrition: { ...(draft.nutrition ?? EMPTY_NUTRITION), [field]: n ?? 0 } })}
-                placeholder="0"
-              />
-            </label>
-          ))}
-        </div>
-        {draft.unit !== "g" && draft.unit !== "ml" && (
-          <label className="field">
-            <span className="field-label">Weight of 1 {draft.unit || "unit"} (g)</span>
-            <NumberField id="product-unit-grams" value={draft.gramsPerUnit ?? null} onCommit={(n) => set({ gramsPerUnit: n })} placeholder="e.g. 50 for an egg" />
-          </label>
-        )}
-        {!isNew && usedIn > 0 && <p className="hint span-2">Used in {usedIn} recipe{usedIn > 1 ? "s" : ""}, so it can't be deleted.</p>}
-        {error && <p className="form-error span-2">{error}</p>}
+      <div className="pe-top">
+        <RoundButton icon="back" label="Back without saving" onClick={onClose} />
       </div>
+      <div className="pe-head">
+        <span className="pe-pic">
+          <ProductPicture name={draft.name || "?"} />
+        </span>
+        <div>
+          <h1 className="pm-title" id="pe-title">
+            {isNew ? "Add a product" : product!.name}
+          </h1>
+          {!isNew && (
+            <p>
+              {usedText} Price checked {checkedWhen}.
+              {priceOf(draft, "today") != null && draft.packSize ? ` ${unitPrice(draft, draft.today)}.` : ""}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="pe-grid">
+        <section className="cb-block cb-sand pe-block" aria-labelledby="pe-woolworths">
+          <h2 className="cb-block-title" id="pe-woolworths">
+            At Woolworths
+          </h2>
+          <div className="pe-fields">
+            <div className="pe-wide">
+              {text("product-name", "What it’s called there", draft.name, (v) => set({ name: v }), {
+                placeholder: "e.g. Plain South African Feta Cheese 100 g",
+                autoFocus: isNew,
+              })}
+            </div>
+            {money("product-today", "Price now", draft.today, (n) => set({ today: n }), "0.00")}
+            {money("product-regular", "Without promotion", draft.regular, (n) => set({ regular: n }), "Same as now")}
+            {amount("product-pack", "Pack size", draft.packSize, (n) => set({ packSize: n }), "500")}
+            {text("product-section", "Shop section", draft.section, (v) => set({ section: v }), { list: "section-options" })}
+            <datalist id="section-options">
+              {sections.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
+            <div className="pe-wide">
+              {text("product-link", "Link to the page", draft.link, (v) => set({ link: v }), { placeholder: "https://www.woolworths.co.za/…" })}
+            </div>
+          </div>
+        </section>
+
+        <section className="cb-block cb-lime pe-block" aria-labelledby="pe-checkers">
+          <h2 className="cb-block-title" id="pe-checkers">
+            At Checkers
+          </h2>
+          <Segmented
+            label="Is it sold at Checkers?"
+            options={[
+              { id: "same", label: "Same thing" },
+              { id: "similar", label: "Close match" },
+              { id: "none", label: "Not sold" },
+            ]}
+            value={match}
+            onChange={(m) => setC({ match: m })}
+          />
+          {match !== "none" ? (
+            <div className="pe-fields">
+              <div className="pe-wide">
+                {text("checkers-name", "What it’s called there", cOffer?.name ?? "", (v) => setC({ name: v }), { placeholder: "e.g. Fairview Feta 200 g" })}
+              </div>
+              {money("checkers-price", "Price now", cOffer?.price, (n) => setC({ price: n }), "0.00")}
+              {amount("checkers-pack", "Pack size", cOffer?.packSize, (n) => setC({ packSize: n }), "500")}
+              {money("checkers-regular", "Without promotion", cOffer?.regular, (n) => setC({ regular: n }), "If on promotion")}
+              {text("checkers-link", "Link to the page", cOffer?.link ?? "", (v) => setC({ link: v }), { placeholder: "https://www.checkers.co.za/…" })}
+            </div>
+          ) : (
+            <p>The comparison counts it at the Woolworths price.</p>
+          )}
+          {match !== "none" && (
+            <p className="pe-hint">
+              Pack size in {unitWord}, like the Woolworths pack: a 1 kg bag is 1000 when it’s measured in g.
+            </p>
+          )}
+        </section>
+
+        <section className="cb-block cb-sky pe-block" aria-labelledby="pe-nutrition">
+          <div className="pe-block-head">
+            <h2 className="cb-block-title" id="pe-nutrition">
+              Nutrition per 100 {per}
+            </h2>
+            {!nutritionOpen && (
+              <Button kind="quiet" className="pe-fill" onClick={() => setShowNutrition(true)}>
+                Fill in
+              </Button>
+            )}
+          </div>
+          <p>
+            Used to work out calories for {usedIn === 0 ? "the recipes" : `the ${usedIn === 1 ? "recipe" : `${usedIn} recipes`}`} that use this.
+            {nutritionOpen && " Copy them from the pack’s label: type kJ or kcal and the other fills in."}
+          </p>
+          {nutritionOpen && (
+            <div className="pe-fields pe-nutrition">
+              <div className="cb-field">
+                <label htmlFor="product-kj">Energy (kJ)</label>
+                <div className="cb-input">
+                  <NumberField
+                    id="product-kj"
+                    className=""
+                    value={draft.nutrition ? Math.round(draft.nutrition.kcal * 4.184) : null}
+                    onCommit={(n) => set({ nutrition: { ...(draft.nutrition ?? EMPTY_NUTRITION), kcal: Math.round(((n ?? 0) / 4.184) * 10) / 10 } })}
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+              {NUTRIENTS.map(([field, label]) => (
+                <div className="cb-field" key={field}>
+                  <label htmlFor={`product-${field}`}>{label}</label>
+                  <div className="cb-input">
+                    <NumberField
+                      id={`product-${field}`}
+                      className=""
+                      value={draft.nutrition?.[field] ?? null}
+                      onCommit={(n) => set({ nutrition: { ...(draft.nutrition ?? EMPTY_NUTRITION), [field]: n ?? 0 } })}
+                      placeholder="0"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <details className="cb-block pe-more" open={isNew || undefined}>
+          <summary>
+            <span className="cb-block-title">More details</span>
+          </summary>
+          <div className="pe-fields">
+            <div className="cb-field">
+              <label htmlFor="product-unit">Measured in</label>
+              <div className="cb-input">
+                <input id="product-unit" list="unit-options" value={draft.unit} onChange={(e) => set({ unit: e.target.value.trim() })} />
+              </div>
+              <datalist id="unit-options">
+                {UNITS.map((u) => (
+                  <option key={u} value={u} />
+                ))}
+              </datalist>
+            </div>
+            {draft.unit !== "g" && draft.unit !== "ml" && (
+              <div className="cb-field">
+                <label htmlFor="product-unit-grams">Weight of 1 {unitWord} (g)</label>
+                <div className="cb-input">
+                  <NumberField id="product-unit-grams" className="" value={draft.gramsPerUnit ?? null} onCommit={(n) => set({ gramsPerUnit: n })} placeholder="e.g. 50 for an egg" />
+                </div>
+              </div>
+            )}
+            <p className="pe-hint pe-wide">
+              Recipes use this unit. A 500 g pack is 500 and g; a 6-pack of eggs is 6 and ea.
+            </p>
+            <div className="pe-wide">
+              {text("product-note", "Note", draft.note, (v) => set({ note: v }), { placeholder: "e.g. 1 onion taken as 150 g" })}
+            </div>
+            <div className="pe-wide">
+              {text("checkers-note", "Checkers note", cOffer?.note ?? "", (v) => setC({ note: v }), { placeholder: "e.g. sold per kg, priced for 500 g" })}
+            </div>
+          </div>
+        </details>
+      </div>
+
+      {error && (
+        <p className="cb-error pe-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {!isNew && (
+        <div className="pe-end">
+          {state === "edited" && (
+            <ConfirmButton
+              className="cb-btn cb-btn-quiet"
+              onConfirm={() => {
+                actions.resetProduct(product!.key);
+                notify("Put back the prices from the spreadsheet");
+                onClose();
+              }}
+            >
+              Undo my changes
+            </ConfirmButton>
+          )}
+          {usedIn === 0 ? (
+            <DeleteProduct
+              onConfirm={() => {
+                actions.deleteProduct(product!.key);
+                notify(`Deleted ${product!.name}`);
+                onClose();
+              }}
+            />
+          ) : (
+            <p className="pe-hint">
+              It’s in {usedIn} recipe{usedIn === 1 ? "" : "s"}, so it can’t be deleted.
+            </p>
+          )}
+        </div>
+      )}
     </Modal>
+  );
+}
+
+function DeleteProduct({ onConfirm }: { onConfirm: () => void }) {
+  const [armed, setArmed] = useState(false);
+  return (
+    <DeleteButton onClick={() => (armed ? onConfirm() : setArmed(true))} onBlur={() => setArmed(false)}>
+      {armed ? "Tap again to delete it" : "Delete this product"}
+    </DeleteButton>
   );
 }

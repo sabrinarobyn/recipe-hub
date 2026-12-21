@@ -38,3 +38,35 @@ export function clashes(recipeId: string, blockColour: string): boolean {
   const plate = plateFor(recipeId);
   return !!plate && CLASHES[plate] === blockColour;
 }
+
+/** Ingredients with a general drawing: public/drawings/ingredient-<name>.svg. */
+const INGREDIENTS: [RegExp, string][] = [
+  [/\bbasil\b/, "basil"],
+  [/\bbutternut/, "butternut"],
+  [/\bcarrots?\b/, "carrot"],
+  [/\bchicken\b/, "chicken"],
+  [/\bchickpeas?\b/, "chickpeas"],
+  [/\bcoconut\b/, "coconut"],
+  [/\bgarlic\b/, "garlic"],
+  [/\blemons?\b/, "lemon"],
+  [/\bmushrooms?\b/, "mushroom"],
+  [/\bonions?\b/, "onion"],
+  [/\bparmesan\b|\bparmigiano\b/, "parmesan"],
+  [/\bpotato(es)?\b/, "potato"],
+  [/\brice\b/, "rice"],
+  [/\bspaghetti\b/, "spaghetti"],
+  [/\bspinach\b/, "spinach"],
+  [/\btomato(es)?\b/, "tomato"],
+  [/\byogh?urt\b/, "yoghurt"],
+];
+/** Made from the ingredient but not it: these keep their first letter. */
+const NOT_THE_THING = /\b(vinegar|stock|sauce|paste|powder|flour|puree|purée|ketchup|cube|cubes|seasoning|spice|noodles|crackers?|chips|cakes?)\b/;
+
+/** A drawing for a product by its name ("Baby Spinach" gets the spinach), or undefined to show its first letter. */
+export function ingredientDrawingFor(name: string): string | undefined {
+  if (!separateFiles) return undefined;
+  const n = name.toLowerCase();
+  if (NOT_THE_THING.test(n)) return undefined;
+  const hit = INGREDIENTS.find(([re]) => re.test(n));
+  return hit ? `${import.meta.env.BASE_URL}drawings/ingredient-${hit[1]}.svg` : undefined;
+}
