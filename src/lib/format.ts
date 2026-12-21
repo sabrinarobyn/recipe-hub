@@ -7,6 +7,13 @@ export function rand(n: number | null | undefined): string {
   return `${n < 0 ? "−" : ""}R ${grouped}.${cents}`;
 }
 
+/** Rounded total: R3 234. Single prices keep their cents (see rand). */
+export function randTotal(n: number | null | undefined): string {
+  if (n == null || Number.isNaN(n)) return "–";
+  const whole = String(Math.round(Math.abs(n))).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+  return `${n < 0 ? "−" : ""}R${whole}`;
+}
+
 function trim(n: number, dp = 2): string {
   return String(Number(n.toFixed(dp)));
 }

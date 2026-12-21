@@ -17,10 +17,10 @@ export function Button({ kind = "second", className, ...rest }: ButtonHTMLAttrib
 }
 
 /** Round navy button with an icon: add (+) or back (←). Needs a label for screen readers. */
-export function RoundButton({ icon, label, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: "plus" | "back"; label: string }) {
+export function RoundButton({ icon, label, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { icon: "plus" | "minus" | "back"; label: string }) {
   return (
     <button type="button" {...rest} className={`cb-round${rest.className ? ` ${rest.className}` : ""}`} aria-label={label} title={label}>
-      {icon === "plus" ? <Icon name="plus" size={22} /> : <BackArrow />}
+      {icon === "back" ? <BackArrow /> : <Icon name={icon} size={22} />}
     </button>
   );
 }

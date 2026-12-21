@@ -243,6 +243,16 @@ describe("Suggestions", () => {
     const best = suggestRecipes(pantryOf(tart), catalog()).find((s) => s.recipeId === "spinach-feta-filo-tart");
     expect(best?.coverage).toBeCloseTo(1);
     expect(best?.uses).toHaveLength(8);
+    expect(best?.buy).toEqual([]);
+  });
+
+  it("each suggestion lists what still has to be bought, including what's only partly there", () => {
+    const pantry = pantryOf([["milk", 1000], ["butter", 10]]);
+    const sauce = suggestRecipes(pantry, catalog()).find((s) => s.recipeId === "microwave-white-sauce")!;
+    // 10 g butter isn't the 21 g it needs, so butter is still to buy; the milk is covered.
+    expect(sauce.buy).toContain("butter");
+    expect(sauce.buy).not.toContain("milk");
+    expect(sauce.buy.length).toBeGreaterThan(1);
   });
 });
 

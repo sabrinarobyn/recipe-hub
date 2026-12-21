@@ -14,7 +14,7 @@ function Screen({ mode }: { mode: string }) {
   app = useApp();
   if (mode === "product")
     return <ProductEditor product={app.catalog.products.get("artichokes")!} notify={notify} onClose={() => {}} usedIn={1} />;
-  if (mode === "csv") return <PricesView open={{ notify, goTo: vi.fn(), editRecipe: vi.fn(), recipe: vi.fn(), addToPlan: vi.fn() }} />;
+  if (mode === "csv") return <PricesView open={{ notify, goTo: vi.fn(), editRecipe: vi.fn(), recipe: vi.fn(), addToPlan: vi.fn(), changeMeal: vi.fn(), cook: vi.fn() }} />;
   return <SettingsModal onClose={() => {}} notify={notify} />;
 }
 async function mount(mode: string) {

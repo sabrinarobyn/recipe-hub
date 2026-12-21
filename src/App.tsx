@@ -10,12 +10,13 @@ import { PricesView } from "./components/PricesView";
 import { PantryView } from "./components/PantryView";
 import { RecipeDetail } from "./components/RecipeDetail";
 import { RecipeEditor } from "./components/RecipeEditor";
-import { AddToPlan } from "./components/AddToPlan";
+import { PlanMeal, type PlanRequest } from "./components/PlanMeal";
+import { CookPage } from "./components/PantrySuggestions";
 import { SettingsModal } from "./components/SettingsModal";
 import { Avatar, NamePrompt, ProfileModal, useProfiles } from "./components/Profiles";
 import { addDays, today, weekStart } from "./lib/dates";
 import { useApp } from "./lib/store";
-import type { Recipe } from "./types";
+import type { Recipe, Slot } from "./types";
 
 const TABS = [
   { id: "plan", label: "Week", icon: "calendar" },
@@ -38,7 +39,12 @@ const tabOf = (t: Tab) => (t === "pantry" ? "list" : t);
 export type Open = {
   recipe: (id: string) => void;
   editRecipe: (recipe: Recipe | "new") => void;
-  addToPlan: (recipeId: string, date?: string, batches?: number) => void;
+  /** Open Plan a meal to add one. With no recipe, it starts with the recipe list. */
+  addToPlan: (recipeId?: string | null, date?: string, batches?: number, slot?: Slot) => void;
+  /** Open Plan a meal to change a meal already on the week. */
+  changeMeal: (entryId: string) => void;
+  /** Open Cook with what you've got. */
+  cook: () => void;
   notify: (msg: string) => void;
   goTo: (tab: Tab) => void;
 };
@@ -49,7 +55,8 @@ export default function App() {
   const [week, setWeek] = useState(() => weekStart(today()));
   const [detailId, setDetailId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Recipe | "new" | null>(null);
-  const [planning, setPlanning] = useState<{ recipeId: string; date?: string; batches?: number } | null>(null);
+  const [planning, setPlanning] = useState<PlanRequest | null>(null);
+  const [cooking, setCooking] = useState(false);
   const [settings, setSettings] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const profiles = useProfiles();
@@ -79,7 +86,9 @@ export default function App() {
       setDetailId(null);
       setEditing(r);
     },
-    addToPlan: (recipeId, date, batches) => setPlanning({ recipeId, date, batches }),
+    addToPlan: (recipeId, date, batches, slot) => setPlanning({ kind: "add", recipeId: recipeId ?? undefined, date, batches, slot }),
+    changeMeal: (entryId) => setPlanning({ kind: "change", entryId }),
+    cook: () => setCooking(true),
     notify,
     goTo,
   };
@@ -157,6 +166,7 @@ export default function App() {
         {tab === "prices" && <PricesView open={open} />}
       </main>
 
+      {cooking && <CookPage open={open} onClose={() => setCooking(false)} />}
       {detailId && <RecipeDetail id={detailId} open={open} onClose={() => setDetailId(null)} />}
       {editing && (
         <RecipeEditor
@@ -171,16 +181,15 @@ export default function App() {
         />
       )}
       {planning && (
-        <AddToPlan
-          recipeId={planning.recipeId}
-          initialDate={planning.date}
-          initialBatches={planning.batches}
+        <PlanMeal
+          request={planning}
           week={week}
           onClose={() => setPlanning(null)}
-          onAdded={(msg) => {
+          onViewRecipe={(id) => {
             setPlanning(null);
-            notify(msg);
+            setDetailId(id);
           }}
+          notify={notify}
         />
       )}
       {settings && (
