@@ -2,12 +2,12 @@ import { LAPTOP, useMedia } from "../lib/useMedia";
 import { useState, type ReactNode } from "react";
 import type { Open } from "../App";
 import { buildShoppingList, lineCost, offerFor, shoppingEstimate, STORE_NAMES, usageEstimate } from "../lib/costing";
-import { qty, rand, slugify, uid } from "../lib/format";
+import { qty, rand, randTotal, slugify, uid } from "../lib/format";
 import { editState, seedRecipeIds, useApp, useNutrition } from "../lib/store";
 import { productMacros } from "../lib/nutrition";
-import { NutritionPanel } from "./Nutrition";
+import { NutritionBlock } from "./Nutrition";
 import type { IngredientLine } from "../types";
-import { BatchStepper, ConfirmButton, Icon, Modal } from "./ui";
+import { BatchStepper, Icon, Modal } from "./ui";
 import { PhotoField, photoError, Thumb } from "./Photo";
 import { clashes } from "../lib/drawings";
 import { MemberChip } from "./Profiles";
@@ -15,7 +15,7 @@ import { formatStars, ReviewsSection, useReviews } from "./Reviews";
 import { kcal } from "./Nutrition";
 
 export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; onClose: () => void }) {
-  const { catalog, data, actions, photos, canEditBook, canEditRecipe, canSetMainPhoto, authorOf, account } = useApp();
+  const { catalog, data, actions, photos, canEditRecipe, canSetMainPhoto, authorOf, account } = useApp();
   const canEdit = canEditRecipe(id);
   const author = authorOf(id);
   const nutrition = useNutrition();
@@ -86,41 +86,11 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
       title={recipe.name}
       onClose={onClose}
       footer={
-        <>
-          {canEdit && (
-            <div className="foot-left">
-              {state === "edited" && canEditBook && (
-                <ConfirmButton onConfirm={() => (actions.resetRecipe(id), open.notify("Restored the original recipe"))}>
-                  Undo my changes
-                </ConfirmButton>
-              )}
-              <ConfirmButton
-                onConfirm={() => {
-                  actions.deleteRecipe(id);
-                  onClose();
-                  open.notify(`Deleted ${recipe.name}`);
-                }}
-              >
-                <Icon name="trash" /> Delete
-              </ConfirmButton>
-            </div>
-          )}
-          {canEdit && (
-            <>
-              <button className="btn" onClick={duplicate}>
-                <Icon name="duplicate" /> Duplicate
-              </button>
-              <button className="btn" onClick={() => open.editRecipe(recipe)}>
-                <Icon name="edit" /> Edit
-              </button>
-            </>
-          )}
-          {!wide && (
-            <button className="rc-add" onClick={() => open.addToPlan(id, undefined, scale)}>
-              Add to week
-            </button>
-          )}
-        </>
+        wide ? undefined : (
+          <button className="rc-add" onClick={() => open.addToPlan(id, undefined, scale)}>
+            Add to week
+          </button>
+        )
       }
     >
       <div className="rc-hero">
@@ -200,31 +170,12 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
           )}
         </div>
 
-        <div className="rc-costs" aria-label="Cost at each store">
-          {(["woolworths", "checkers"] as const).map((st, i) => {
-            const v = costs[st];
-            const other = costs[st === "woolworths" ? "checkers" : "woolworths"];
-            const cheaper = v.used != null && other.used != null && other.used - v.used >= 0.5;
-            return (
-              <div key={st} className={`rc-store${st === store ? " is-current" : ""}`} style={{ background: i === 0 ? "var(--sand)" : "var(--pink)" }}>
-                <span className="rc-store-name">
-                  {STORE_NAMES[st]}
-                  {st === store && " · your store"}
-                </span>
-                <strong className="num">{rand(v.used)}</strong>
-                <span>for the amount used</span>
-                <span className="num">{rand(v.shop)} from scratch, in full packs</span>
-                {cheaper && <span className="rc-cheaper">Cheaper</span>}
-              </div>
-            );
-          })}
-        </div>
-
-        <NutritionPanel n={n} />
+        <CostBlock costs={costs} store={store} scale={scale} />
+        <NutritionBlock n={n} />
 
         {canSetMainPhoto(id) && (
-          <div className="rc-photo">
-            <h3>Photo</h3>
+          <section className="cb-block rc-photo" aria-label="Photo">
+            <h2 className="cb-block-title">Photo</h2>
             <PhotoField
               recipe={recipe}
               url={photos[id]}
@@ -238,10 +189,20 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
                 }
               }}
             />
-          </div>
+          </section>
         )}
 
         <ReviewsSection recipeId={id} notify={open.notify} />
+        {canEdit && (
+          <div className="rc-actions">
+            <button className="cb-btn cb-btn-quiet" onClick={() => open.editRecipe(recipe)}>
+              Change recipe
+            </button>
+            <button className="cb-btn cb-btn-quiet" onClick={duplicate}>
+              Make a copy
+            </button>
+          </div>
+        )}
         {usedBy.length > 0 && (
           <p className="hint">
             Used as an ingredient in{" "}
@@ -343,6 +304,55 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
 
 /** Ingredient tiles take the block colours in turn, so neighbours never match. */
 const TILES = ["var(--pink)", "var(--sky)", "var(--lime)", "var(--sand)"];
+
+type Costs = Record<"woolworths" | "checkers", { used: number | null; shop: number | null }>;
+
+/** Which store is cheaper for this recipe, with a bar for each, counting only what the recipe uses. */
+function CostBlock({ costs, store, scale }: { costs: Costs; store: "woolworths" | "checkers"; scale: number }) {
+  const w = costs.woolworths.used;
+  const c = costs.checkers.used;
+  let headline: string;
+  if (w != null && c != null && Math.abs(w - c) >= 0.5) headline = `${randTotal(Math.abs(w - c))} cheaper at ${STORE_NAMES[w < c ? "woolworths" : "checkers"]}`;
+  else if (w != null && c != null) headline = "About the same at both";
+  else if (costs[store].used != null) headline = `${randTotal(costs[store].used)} at ${STORE_NAMES[store]}`;
+  else headline = "Some prices are missing";
+  const max = Math.max(w ?? 0, c ?? 0, 0.01);
+  const shop = costs[store].shop;
+  return (
+    <section className="cb-block cb-sky rc-costs" aria-label="Cost at each store">
+      <h2 className="cb-block-title">{headline}</h2>
+      <ul className="rc-bars">
+        {(["woolworths", "checkers"] as const).map((st) => {
+          const v = costs[st];
+          const other = costs[st === "woolworths" ? "checkers" : "woolworths"];
+          const cheaper = v.used != null && other.used != null && other.used - v.used >= 0.5;
+          return (
+            <li key={st} className={`rc-store${st === store ? " is-current" : ""}`}>
+              <span className="rc-store-row">
+                <span className="rc-store-name">
+                  {STORE_NAMES[st]}
+                  {st === store && ", your store"}
+                  {cheaper && <span className="rc-cheaper">Cheaper</span>}
+                </span>
+                <strong className="num">{rand(v.used)}</strong>
+              </span>
+              {v.used != null && (
+                <span className="pr-bar" aria-hidden="true">
+                  <span style={{ width: `${Math.max(4, (v.used / max) * 100)}%` }} />
+                </span>
+              )}
+              <span className="num rc-scratch">{rand(v.shop)} from scratch, in full packs</span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="rc-cost-note">
+        This counts only what the recipe uses{scale !== 1 ? ` at ×${fmtServings(scale)}` : ""}.
+        {shop != null ? ` Buying every full pack costs ${randTotal(shop)} at ${STORE_NAMES[store]}.` : " Some prices are missing, so there’s no full-pack total."}
+      </p>
+    </section>
+  );
+}
 
 function fmtServings(v: number): string {
   if (Number.isInteger(v)) return String(v);
