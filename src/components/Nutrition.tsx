@@ -87,3 +87,40 @@ export function NutritionPanel({ n }: { n: RecipeNutrition }) {
     </section>
   );
 }
+
+/** The recipe page's nutrition: calories a serving, then protein, carbs, fat and fibre in white tiles. */
+export function NutritionBlock({ n }: { n: RecipeNutrition }) {
+  const per = n.perServing ?? n.total;
+  const s = energySplit(per);
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
+  const rows: [string, number, string][] = [
+    ["Protein", per.protein, pct(s.protein)],
+    ["Carbs", per.carbs, pct(s.carbs)],
+    ["Fat", per.fat, pct(s.fat)],
+    ["Fibre", per.fibre, ""],
+  ];
+  const notCounted = [...new Set(n.notCounted.map((x) => x.text.replace(/ \(part \d+\)$/, "")))];
+  return (
+    <section className="cb-block cb-sand rc-nutrition" aria-label="Nutrition">
+      <h2 className="cb-block-title">
+        {kcal(per.kcal)} {n.perServing ? "a serving" : "in all"}
+      </h2>
+      <dl className="rc-macros">
+        {rows.map(([label, v, share]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              {g(v)}
+              {share && <span title="Share of the energy"> · {share}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p>
+        {n.servings && n.servings > 1 ? `Makes ${n.servings}, ${kcal(n.total.kcal)} in all. ` : ""}
+        An estimate from typical values, not the labels. Change a product’s numbers on Prices for exact figures.
+        {notCounted.length > 0 && <> Not counted: {notCounted.join(", ")}.</>}
+      </p>
+    </section>
+  );
+}

@@ -25,6 +25,7 @@ import {
 } from "../lib/supabase";
 import { useApp } from "../lib/store";
 import { usePhotoPicker } from "./Photo";
+import { Stars as BlockStars } from "./blocks";
 import { MemberChip } from "./Profiles";
 import { ConfirmButton, Icon } from "./ui";
 
@@ -59,6 +60,8 @@ const NONE: ReviewsValue = {
   removePhoto: async () => {},
 };
 const ReviewsCtx = createContext<ReviewsValue>(NONE);
+/** For tests: supply reviews without an account. */
+export const ReviewsContext = ReviewsCtx;
 
 export function useReviews(): ReviewsValue {
   return useContext(ReviewsCtx);
@@ -175,25 +178,6 @@ export function ReviewBadge({ recipeId }: { recipeId: string }) {
   );
 }
 
-function StarPicker({ value, onChange }: { value: number; onChange: (n: number) => void }) {
-  return (
-    <span className="star-picker" role="radiogroup" aria-label="Stars">
-      {[1, 2, 3, 4, 5].map((i) => (
-        <button
-          key={i}
-          type="button"
-          role="radio"
-          aria-checked={value === i}
-          aria-label={`${i} star${i === 1 ? "" : "s"}`}
-          className={`star${i <= value ? " is-full" : ""}`}
-          onClick={() => onChange(i)}
-        >
-          ★
-        </button>
-      ))}
-    </span>
-  );
-}
 
 const when = (iso: string) => new Date(iso).toLocaleDateString("en-ZA", { day: "numeric", month: "short", year: "numeric" });
 
@@ -216,72 +200,67 @@ export function ReviewsSection({ recipeId, notify }: { recipeId: string; notify:
     }
   };
 
-  return (
-    <section className="reviews" aria-labelledby={`reviews-${recipeId}`}>
-      <div className="reviews-head">
-        <h3 id={`reviews-${recipeId}`}>Reviews</h3>
-        {summary ? (
-          <span className="reviews-summary">
-            <Stars value={summary.average} size="large" />
-            <strong className="num">{formatStars(summary.average)}</strong>
-            <span className="muted">
-              from {summary.count} review{summary.count === 1 ? "" : "s"}
-            </span>
-          </span>
-        ) : (
-          <span className="muted">No reviews yet</span>
-        )}
-      </div>
-
-      {canReview && (editing || !mine) && (
-        <ReviewForm
-          key={mine?.id ?? "new"}
-          initial={mine}
-          onCancel={mine ? () => setEditing(false) : undefined}
-          onSave={async (stars, comment) => {
-            try {
-              await save({ recipeId, stars, comment });
-              setEditing(false);
-              notify(mine ? "Updated your review" : "Thanks for your review");
-            } catch {
-              notify("Couldn't save your review. Try again.");
-            }
-          }}
-        />
-      )}
-
-      {list.length > 0 && (
-        <ul className="review-list">
-          {list.map((r) => (
-            <li key={r.id} className={`review${r.userId === me?.userId ? " is-mine" : ""}`}>
-              <div className="review-top">
-                <MemberChip userId={r.userId} />
-                <Stars value={r.stars} />
-                <span className="hint">{when(r.createdAt)}</span>
-              </div>
-              {r.comment && <p className="review-comment">{r.comment}</p>}
-              {canEditReview(me, r) && <ReviewPhotoAdder review={r} notify={notify} />}
-              {(canEditReview(me, r) || canDeleteReview(me, r)) && (
-                <div className="btn-row review-actions">
-                  {canEditReview(me, r) && !editing && (
-                    <button className="btn btn-small btn-quiet" onClick={() => setEditing(true)}>
-                      <Icon name="edit" size={16} /> Edit
-                    </button>
-                  )}
-                  {canDeleteReview(me, r) && (
-                    <ConfirmButton className="btn btn-small btn-danger-quiet" confirmLabel="Delete?" ariaLabel="Delete review" onConfirm={() => del(r)}>
-                      <Icon name="trash" size={16} /> Delete
-                    </ConfirmButton>
-                  )}
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <ReviewGallery recipeId={recipeId} notify={notify} />
+  const ownForm = canReview && (editing || !mine) && (
+    <section className="cb-block cb-pink rc-review-form" aria-label={mine ? "Your review" : "What did you think?"}>
+      <ReviewForm
+        key={mine?.id ?? "new"}
+        initial={mine}
+        onCancel={mine ? () => setEditing(false) : undefined}
+        onSave={async (stars, comment) => {
+          try {
+            await save({ recipeId, stars, comment });
+            setEditing(false);
+            notify(mine ? "Updated your review" : "Thanks for your review");
+          } catch {
+            notify("Couldn't save your review. Try again.");
+          }
+        }}
+      />
     </section>
+  );
+
+  return (
+    <>
+      {ownForm}
+      <section className="cb-block cb-lime reviews" aria-labelledby={`reviews-${recipeId}`}>
+        <h2 className="cb-block-title" id={`reviews-${recipeId}`}>
+          {summary ? `${formatStars(summary.average)} from ${summary.count} review${summary.count === 1 ? "" : "s"}` : "No reviews yet"}
+        </h2>
+        {!summary && <p>{canReview ? "Be the first to say how it went." : "Reviews from your household show here."}</p>}
+        {list.length > 0 && (
+          <ul className="review-list">
+            {list.map((r) => (
+              <li key={r.id} className={`review${r.userId === me?.userId ? " is-mine" : ""}`}>
+                <div className="review-top">
+                  <span className="review-who">
+                    <MemberChip userId={r.userId} size="large" />
+                    <span className="review-when">{when(r.createdAt)}</span>
+                  </span>
+                  <BlockStars value={r.stars} label={`${r.stars} of 5 stars`} />
+                </div>
+                {r.comment && <p className="review-comment">{r.comment}</p>}
+                {canEditReview(me, r) && <ReviewPhotoAdder review={r} notify={notify} />}
+                {(canEditReview(me, r) || canDeleteReview(me, r)) && (
+                  <div className="review-actions">
+                    {canEditReview(me, r) && !editing && (
+                      <button className="cb-btn cb-btn-quiet" type="button" onClick={() => setEditing(true)}>
+                        Change it
+                      </button>
+                    )}
+                    {canDeleteReview(me, r) && (
+                      <ConfirmButton className="cb-delete" confirmLabel="Tap again to delete" ariaLabel="Delete review" onConfirm={() => del(r)}>
+                        <Icon name="trash" size={16} /> Delete
+                      </ConfirmButton>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <ReviewGallery recipeId={recipeId} notify={notify} />
+    </>
   );
 }
 
@@ -316,8 +295,8 @@ function ReviewPhotoAdder({ review, notify }: { review: Review; notify: (m: stri
         if (f) picker.handle(f);
       }}
     >
-      <button className="btn btn-small btn-quiet" type="button" onClick={picker.open} disabled={picker.busy}>
-        <Icon name="camera" size={16} /> {picker.busy ? "Adding…" : "Add photo"}
+      <button className="cb-btn cb-btn-quiet" type="button" onClick={picker.open} disabled={picker.busy}>
+        <Icon name="camera" size={16} /> {picker.busy ? "Adding…" : "Add a photo"}
       </button>
       <span className="hint">or drop or paste an image here</span>
       {picker.input}
@@ -355,8 +334,8 @@ function ReviewGallery({ recipeId, notify }: { recipeId: string; notify: (m: str
   };
 
   return (
-    <div className="review-gallery">
-      <h4>Photos from reviews</h4>
+    <section className="cb-block cb-sky review-gallery" aria-label="Photos from reviews">
+      <h2 className="cb-block-title">Photos from reviews</h2>
       <ul className="review-gallery-grid">
         {gallery.map(({ photo, review }) => (
           <li key={photo.id} className="review-gallery-item">
@@ -379,7 +358,7 @@ function ReviewGallery({ recipeId, notify }: { recipeId: string; notify: (m: str
           </li>
         ))}
       </ul>
-    </div>
+    </section>
   );
 }
 
@@ -407,27 +386,28 @@ function ReviewForm({
   };
   return (
     <form className="review-form" onSubmit={submit}>
-      <span className="field-label">{initial ? "Your review" : "What did you think?"}</span>
-      <StarPicker value={stars} onChange={setStars} />
+      <h2 className="cb-block-title">{initial ? "Your review" : "What did you think?"}</h2>
+      <BlockStars value={stars || null} onChange={(n) => setStars(n ?? 0)} label="Stars" />
       <textarea
-        className="input"
-        rows={2}
+        className="re-textarea rc-review-text"
+        rows={3}
         maxLength={2000}
-        placeholder="Add a comment (optional): tips, swaps, how it went"
+        placeholder="Anything to change next time?"
         value={comment}
         onChange={(e) => setComment(e.target.value)}
         aria-label="Comment"
       />
-      <div className="btn-row">
-        <button className="btn btn-primary btn-small" type="submit" disabled={!stars || busy}>
+      <div className="review-buttons">
+        <button className="cb-btn cb-btn-in-block" type="submit" disabled={!stars || busy}>
           {busy ? "Saving…" : initial ? "Save review" : "Post review"}
         </button>
         {onCancel && (
-          <button className="btn btn-small" type="button" onClick={onCancel}>
+          <button className="cb-btn cb-btn-quiet re-white" type="button" onClick={onCancel}>
             Cancel
           </button>
         )}
       </div>
+      {!initial && <p className="rc-review-hint">Post it, then add a photo to it.</p>}
     </form>
   );
 }
