@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { Open } from "../App";
 import { buildShoppingList, shoppingEstimate, STORE_NAMES } from "../lib/costing";
 import { addDays, dayName, today, weekDays, weekLabel, weekStart } from "../lib/dates";
@@ -13,6 +13,8 @@ import { RecipeShelf, WeekBoard } from "./WeekBoard";
 import { SLOTS } from "./AddToPlan";
 import { ConfirmButton, Icon } from "./ui";
 import { Thumb } from "./Photo";
+import { Button } from "./blocks";
+import { WeeklyReview } from "./WeeklyReview";
 import { clashes } from "../lib/drawings";
 import { PantrySuggestions } from "./PantrySuggestions";
 
@@ -49,6 +51,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
     return n ? (n.perServing ?? n.total) : ZERO;
   };
   const wide = useMedia(LAPTOP);
+  const [reviewing, setReviewing] = useState(false);
   const days = weekDays(week);
   const end = days[6];
   const t = today();
@@ -140,6 +143,11 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
         <h1>{weekTitle(week)}</h1>
         <WeekSwitch week={week} setWeek={setWeek} />
         <div className="wk-actions">
+          {entries.length > 0 && (
+            <Button kind="quiet" onClick={() => setReviewing(true)}>
+              How did this week taste?
+            </Button>
+          )}
           {entries.length === 0 && lastWeek.length > 0 && (
             <button className="btn" onClick={copyLastWeek}>
               <Icon name="copy" /> Copy last week ({lastWeek.length})
@@ -162,6 +170,8 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
   const estimate = shoppingEstimate(list);
   const dinners = entries.filter((e) => e.slot === "dinner").length;
   const otherMeals = entries.length - dinners;
+
+  if (reviewing) return <WeeklyReview open={open} week={week} setWeek={setWeek} onClose={() => setReviewing(false)} />;
 
   return (
     <section className={`view wk${wide ? " wk-wide" : ""}`}>

@@ -14,7 +14,7 @@ import { Icon, Modal } from "./ui";
 
 /** What the Plan a meal page is asked to do: add a meal, or change one already on the week. */
 export type PlanRequest =
-  | { kind: "add"; recipeId?: string; date?: string; slot?: Slot; batches?: number }
+  | { kind: "add"; recipeId?: string; date?: string; slot?: Slot; batches?: number; /** Swap: the meal this one replaces. */ replaces?: string }
   | { kind: "change"; entryId: string };
 
 const ROW_COLOURS = ["var(--lime)", "var(--pink)", "var(--sky)", "var(--sand)"];
@@ -139,7 +139,8 @@ export function PlanMeal({
   const add = () => {
     if (!recipe) return;
     actions.addToPlan({ id: uid(), date, slot: chosenSlot, recipeId: recipe.id, batches });
-    notify(`Added ${recipe.name} to ${dayName(date, "long")} ${slotLabel(chosenSlot).toLowerCase()}`);
+    if (request.replaces) actions.removePlanEntries([request.replaces]);
+    notify(`${request.replaces ? "Swapped in" : "Added"} ${recipe.name} for ${dayName(date, "long")} ${slotLabel(chosenSlot).toLowerCase()}`);
     onClose();
   };
   const addLabel = `Add to ${dayName(date, "long")} ${slotLabel(chosenSlot).toLowerCase()}`;
