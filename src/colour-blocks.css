@@ -1693,3 +1693,418 @@ h3,
   height: var(--tap);
   color: var(--navy);
 }
+
+/* ---- dishes: photo cropped to a circle, drawing shown whole, or a first letter ---- */
+.dish {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.dish img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.dish.is-photo img {
+  object-fit: cover;
+}
+/* Drawings carry their own plate: show them whole, never in a square frame. */
+.dish.is-drawing img {
+  object-fit: contain;
+}
+.dish.is-letter,
+.photo-placeholder {
+  display: grid;
+  place-items: center;
+  background: var(--neutral);
+  color: var(--navy);
+  border-radius: 50%;
+  container-type: inline-size;
+}
+.photo-placeholder {
+  background-image: none;
+  position: relative;
+}
+.dish-letter {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: max(16px, 44cqi);
+  line-height: 1;
+}
+.thumb {
+  border-radius: 50%;
+  overflow: visible;
+}
+.thumb img {
+  object-fit: contain;
+}
+.thumb .dish.is-photo img {
+  object-fit: cover;
+}
+/* A framed dish (Week hero, recipe cards, recipe page) drops its frame for a drawing,
+   which has its own plate, and for a letter circle. */
+.wk-hero-dish:has(.is-drawing),
+.wk-thumb:has(.is-drawing),
+.rl-dish:has(.is-drawing),
+.rc-dish:has(.is-drawing) {
+  border: 0;
+  background: transparent;
+}
+.wk-hero-dish img,
+.wk-thumb img,
+.rl-dish img,
+.rc-dish img {
+  object-fit: contain;
+}
+.wk-hero-dish .is-photo img,
+.wk-thumb .is-photo img,
+.rl-dish .is-photo img,
+.rc-dish .is-photo img {
+  object-fit: cover;
+}
+.card-dish {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.photo-empty {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: var(--radius-block, 28px);
+  background: var(--neutral);
+}
+.photo-empty-dish {
+  flex: none;
+  width: 72px;
+  height: 72px;
+}
+.photo-empty-text {
+  color: var(--navy);
+  font-size: 16px;
+}
+
+/* Cook from your Pantry: ".pick-list button { width: 100% }" stretched the Add button
+   over the recipe, so its name couldn't be read. The Add button keeps its own width. */
+.pick-list .suggestion-add {
+  width: auto;
+  flex: none;
+  justify-content: center;
+  min-height: var(--tap);
+}
+.suggestion > button:first-child {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+/* ---------- shared building blocks (handoff "Blocks" page) ---------- */
+:root {
+  --danger: #a41f38; /* delete and errors, always with words */
+  --danger-on-pink: #8e1730; /* error text on a pink block: 5.5:1 */
+}
+.cb-block-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+}
+.cb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.cb-btn-main,
+.cb-btn-second,
+.cb-btn-happy {
+  min-height: 56px;
+  padding: 0 24px;
+  font: 600 17px/1.1 var(--font-display);
+}
+.cb-btn-main {
+  background: var(--navy);
+  color: var(--white);
+}
+.cb-btn-second {
+  background: transparent;
+  color: var(--navy);
+  box-shadow: inset 0 0 0 1.5px var(--navy);
+}
+.cb-btn-happy {
+  background: var(--lime);
+  color: var(--navy);
+}
+.cb-btn-in-block,
+.cb-btn-quiet {
+  min-height: var(--tap);
+  padding: 0 18px;
+  font: 500 15px/1.1 var(--font-body);
+}
+.cb-btn-in-block {
+  background: var(--navy);
+  color: var(--white);
+}
+.cb-btn-quiet {
+  background: var(--neutral);
+  color: var(--navy);
+}
+.cb-olive .cb-btn-in-block,
+.cb-navy .cb-btn-in-block {
+  background: var(--lime);
+  color: var(--navy);
+}
+.cb-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.cb-round {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--navy);
+  color: var(--white);
+  cursor: pointer;
+}
+.cb-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--danger);
+  font: 600 16px/1.2 var(--font-body);
+  cursor: pointer;
+}
+.cb-segmented {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 26px;
+  background: var(--neutral);
+}
+.cb-segmented button {
+  flex: 1 1 auto;
+  min-height: var(--tap);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--navy);
+  font: 500 15px/1.1 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cb-segmented button[aria-pressed="true"] {
+  background: var(--navy);
+  color: var(--white);
+}
+.cb-stars {
+  display: inline-flex;
+  color: var(--navy);
+}
+.cb-stars button {
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.cb-stars.is-static {
+  gap: 2px;
+}
+.cb-stars.is-static svg {
+  width: 18px;
+  height: 18px;
+}
+.cb-olive .cb-stars,
+.cb-navy .cb-stars {
+  color: var(--white);
+}
+.cb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.cb-field label {
+  padding-left: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.cb-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 50px;
+  padding: 0 18px;
+  border-radius: 24px;
+  background: var(--white);
+}
+.cb-input input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font: 400 17px/1.2 var(--font-body);
+}
+.cb-input input:focus {
+  outline: none;
+}
+.cb-input:focus-within {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+.cb-unit {
+  font-size: 15px;
+}
+.cb-hint {
+  margin: 0;
+  padding-left: 6px;
+  font-size: 14px;
+}
+.cb-error {
+  margin: 0;
+  padding-left: 6px;
+  color: var(--danger);
+  font-size: 15px;
+  font-weight: 600;
+}
+.cb-pink .cb-error {
+  color: var(--danger-on-pink);
+}
+.cb-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 62px;
+  padding: 9px 14px 9px 9px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--white);
+  color: var(--navy);
+  text-align: left;
+  font: inherit;
+}
+button.cb-row {
+  cursor: pointer;
+}
+.cb-row.is-ticked {
+  background: var(--navy);
+  color: var(--white);
+}
+.cb-row-pic {
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+.cb-row-pic .thumb,
+.cb-row-pic .dish {
+  width: 100%;
+  height: 100%;
+}
+.cb-letter,
+.cb-row-tick {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: var(--neutral);
+  color: var(--navy);
+  font: 600 21px/1 var(--font-display);
+}
+.cb-row-tick {
+  background: var(--white);
+}
+.cb-row-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.22;
+}
+.cb-row-name {
+  font: 600 18px/1.2 var(--font-display);
+  overflow-wrap: anywhere;
+}
+.cb-row-facts {
+  font-size: 15px;
+}
+.cb-row-end {
+  flex: none;
+  font: 600 18px/1.2 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.cb-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cb-empty-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.cb-empty-pic {
+  flex: none;
+  width: 110px;
+  height: 110px;
+}
+.cb-empty-pic img {
+  width: 100%;
+  height: 100%;
+}
+.cb-empty-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.cb-empty-text p {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.4;
+}
+@media (max-width: 380px) {
+  .cb-empty-pic {
+    width: 80px;
+    height: 80px;
+  }
+}
+/* A drawn plate the same colour as its block sits on a white ring so it doesn't get lost. */
+.wk-hero-dish.has-ring:has(.is-drawing),
+.wk-thumb.has-ring:has(.is-drawing),
+.rl-dish.has-ring:has(.is-drawing),
+.rc-dish.has-ring:has(.is-drawing) {
+  background: var(--white);
+  padding: 6px;
+}

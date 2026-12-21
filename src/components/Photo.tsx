@@ -1,10 +1,9 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { mockupFor } from "../lib/mockups";
+import { useRef, useState, type ReactNode } from "react";
+import { drawingFor } from "../lib/drawings";
 import { resizePhoto } from "../lib/photos";
 import { useApp } from "../lib/store";
 import type { Recipe } from "../types";
 import { Icon } from "./ui";
-import { Sticker, doodleFor } from "./Brand";
 
 /** Message for a failed photo save, in the person's terms. */
 export function photoError(e: unknown): string {
@@ -44,39 +43,56 @@ export function usePhotoPicker(onPicked: (dataUrl: string) => Promise<void> | vo
   return { open: () => ref.current?.click(), input, busy, handle };
 }
 
-const TINTS = 5;
-
-/** Brand tile shown when a recipe has no photo: a hand-drawn sticker on a category tint. */
+/** First letter of a recipe's name on a plain circle: for a recipe with no photo and no drawing. */
 export function Placeholder({ recipe, children }: { recipe: Recipe; children?: ReactNode }) {
-  const { catalog } = useApp();
-  const tint = Math.max(0, catalog.categories.indexOf(recipe.category)) % TINTS;
-  const doodle = doodleFor(recipe.id);
-  const tilt = `${((recipe.name.length * 7) % 17) - 8}deg`;
   return (
-    <div className={`photo-placeholder tint-${tint}`}>
-      <Sticker name={doodle} size={64} className="photo-sticker" style={{ "--tilt": tilt } as CSSProperties} />
+    <div className="photo-placeholder">
+      <span className="dish-letter" aria-hidden="true">
+        {firstLetter(recipe.name)}
+      </span>
       {children}
     </div>
   );
 }
 
-/** AI mockup standing in for a real photo, labelled so nobody mistakes it for the dish as made. */
-export function Mockup({ src, hero, onClick, children }: { src: string; hero?: boolean; onClick?: () => void; children?: ReactNode }) {
+function firstLetter(name: string): string {
+  return (name.trim().match(/\p{L}|\p{N}/u)?.[0] ?? "?").toUpperCase();
+}
+
+/**
+ * The one round food picture: the recipe's own photo cropped to a circle, else its
+ * drawing shown whole, else its first letter on a circle. Never an AI mockup.
+ */
+export function Dish({ recipe }: { recipe: Recipe }) {
+  const { photos } = useApp();
+  const photo = photos[recipe.id];
+  const drawing = drawingFor(recipe.id);
+  if (photo)
+    return (
+      <span className="dish is-photo">
+        <img src={photo} alt="" loading="lazy" />
+      </span>
+    );
+  if (drawing)
+    return (
+      <span className="dish is-drawing">
+        <img src={drawing} alt="" loading="lazy" />
+      </span>
+    );
   return (
-    <div className={`photo-mockup${hero ? " is-hero" : ""}`}>
-      <img src={src} alt="" loading="lazy" onClick={onClick} />
-      <span className="mockup-badge">AI mockup</span>
-      {children}
-    </div>
+    <span className="dish is-letter">
+      <span className="dish-letter" aria-hidden="true">
+        {firstLetter(recipe.name)}
+      </span>
+    </span>
   );
 }
 
-/** Photo on a recipe card: the picture, or its mockup or a sticker tile, with an "Add photo" button. */
+/** Photo on a recipe card: the picture, or its drawing or first letter, with an "Add photo" button. */
 export function CardPhoto({ recipe, onOpen, notify }: { recipe: Recipe; onOpen: () => void; notify: (m: string) => void }) {
   const { photos, actions, canSetMainPhoto } = useApp();
   const url = photos[recipe.id];
   const picker = usePhotoPicker((u) => actions.setPhoto(recipe.id, u), notify);
-  const mockup = mockupFor(recipe.id);
   if (url) {
     return (
       <button className="card-photo" onClick={onOpen} tabIndex={-1} aria-hidden="true">
@@ -91,13 +107,10 @@ export function CardPhoto({ recipe, onOpen, notify }: { recipe: Recipe; onOpen: 
   );
   return (
     <div className="card-photo">
-      {mockup ? (
-        <Mockup src={mockup} onClick={onOpen}>
-          {add}
-        </Mockup>
-      ) : (
-        <Placeholder recipe={recipe}>{add}</Placeholder>
-      )}
+      <button className="card-dish" onClick={onOpen} tabIndex={-1} aria-hidden="true">
+        <Dish recipe={recipe} />
+      </button>
+      {add}
       {picker.input}
     </div>
   );
@@ -121,14 +134,14 @@ export function PhotoField({
   notify: (m: string) => void;
 }) {
   const picker = usePhotoPicker((u) => onChange(u), notify);
-  const mockup = mockupFor(recipe.id);
+  const drawing = drawingFor(recipe.id);
   const [over, setOver] = useState(false);
   const fromTransfer = (dt: DataTransfer | null) => [...(dt?.files ?? [])].find((f) => f.type.startsWith("image/"));
   if (readOnly) {
-    if (!url && !mockup) return null;
+    if (!url) return null;
     return (
       <div className="photo-field">
-        {url ? <img className="photo-hero" src={url} alt={`Photo of ${recipe.name}`} /> : <Mockup src={mockup!} hero />}
+        <img className="photo-hero" src={url} alt={`Photo of ${recipe.name}`} />
       </div>
     );
   }
@@ -152,12 +165,15 @@ export function PhotoField({
     >
       {url ? (
         <img className="photo-hero" src={url} alt={`Photo of ${recipe.name}`} />
-      ) : mockup ? (
-        <Mockup src={mockup} hero />
       ) : (
-        <Placeholder recipe={recipe}>
-          <span className="photo-empty-text">No photo yet. Add one, or drop an image here.</span>
-        </Placeholder>
+        <div className="photo-empty">
+          <span className="photo-empty-dish">
+            <Dish recipe={recipe} />
+          </span>
+          <span className="photo-empty-text">
+            {drawing ? "Showing its drawing until someone adds a photo." : "No photo yet."} Add one, or drop an image here.
+          </span>
+        </div>
       )}
       <div className="photo-actions">
         <button className="btn btn-small btn-on-photo" onClick={picker.open} disabled={picker.busy}>
@@ -174,12 +190,11 @@ export function PhotoField({
   );
 }
 
+/** Small round food picture. Kept as a wrapper so existing layouts size it. */
 export function Thumb({ recipe }: { recipe: Recipe }) {
-  const { photos } = useApp();
-  const url = photos[recipe.id] ?? mockupFor(recipe.id);
   return (
     <span className="thumb">
-      {url ? <img src={url} alt="" loading="lazy" /> : <Placeholder recipe={recipe} />}
+      <Dish recipe={recipe} />
     </span>
   );
 }
