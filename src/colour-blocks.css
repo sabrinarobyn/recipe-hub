@@ -3973,3 +3973,578 @@ button.cb-row {
     grid-row: 2;
   }
 }
+
+/* ---------- Pantry ---------- */
+.pn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pn-head p {
+  color: var(--navy);
+  font-size: 17px;
+}
+.pn-aisle {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 22px 16px 16px;
+}
+.pn-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pn-amount {
+  flex: none;
+  min-width: 44px;
+  padding: 10px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral);
+  font: 600 18px/1.1 var(--font-display);
+  text-align: center;
+  white-space: nowrap;
+}
+.pn-open {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 10px 12px 14px 9px;
+  border-radius: 20px;
+  background: var(--white);
+}
+.pn-open-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pn-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
+  border-radius: 50%;
+  background: var(--neutral);
+  color: var(--navy);
+  cursor: pointer;
+}
+.pn-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 4px;
+}
+.pn-qty {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral);
+  font: 600 20px/1 var(--font-display);
+}
+.pn-qty input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--navy);
+  font: inherit;
+  text-align: right;
+}
+.pn-qty input:focus {
+  outline: none;
+}
+.pn-qty:focus-within {
+  outline: 3px solid var(--navy);
+  outline-offset: 2px;
+}
+.pn-gone.cb-btn-happy {
+  flex: none;
+  min-height: 48px;
+  padding: 0 16px;
+  font: 500 16px/1 var(--font-body);
+}
+.pn-cook {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.pn-cook-text {
+  font: 600 24px/1.15 var(--font-display);
+}
+.pn-add {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pn-white {
+  background: var(--white);
+}
+.pn-add-buttons {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 380px) {
+  .pn-stepper .cb-round {
+    width: 44px;
+    height: 44px;
+  }
+  .pn-gone.cb-btn-happy {
+    padding: 0 12px;
+  }
+}
+@media (min-width: 1100px) {
+  .pn {
+    max-width: none;
+    padding: 0 20px;
+  }
+  .pn-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr);
+    gap: var(--gap-block);
+    align-items: start;
+  }
+  .pn-aisles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gap-block);
+    align-items: start;
+  }
+  .pn-aisles > .pn-add,
+  .pn-aisles > .cb-empty {
+    grid-column: 1 / -1;
+  }
+  .pn-cook-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .pn-cook-title {
+    margin: 0;
+    padding: 8px 6px 0;
+    font: 600 30px/1.1 var(--font-display);
+  }
+}
+
+/* ---------- You and settings ---------- */
+.you-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 14px 0 6px;
+}
+.you-page .cb-block p {
+  margin: 0;
+}
+.you-profile {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.you-profile.is-over {
+  outline: 3px dashed var(--navy);
+  outline-offset: -6px;
+}
+.you-profile-top {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.you-profile-top .avatar {
+  flex: none;
+  background: var(--white);
+  color: var(--navy);
+  font-family: var(--font-display);
+}
+.you-profile-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+.you-photo-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.you-photo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.you-photo-btn.is-disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.you-people-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  color: var(--navy);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.you-people-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+.you-people-text .cb-block-title {
+  margin: 0;
+}
+.you-faces {
+  display: flex;
+}
+.you-faces .cb-letter {
+  width: 46px;
+  height: 46px;
+  margin-left: -10px;
+}
+.you-faces .cb-letter:nth-child(1) {
+  background: var(--pink);
+}
+.you-faces .cb-letter:nth-child(2) {
+  background: var(--sky);
+}
+.you-faces .cb-letter:nth-child(3) {
+  background: var(--sand);
+}
+.you-saved,
+.you-costs {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.you-saved .cb-block-title,
+.you-costs .cb-block-title {
+  margin: 0;
+}
+.you-copy-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.you-copy-row > span {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.you-copy-row strong {
+  font-size: 18px;
+}
+.you-copy-row .cb-btn,
+.you-costs-head .cb-btn {
+  flex: none;
+  background: var(--white);
+  color: var(--navy);
+}
+.you-restore {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--white);
+}
+.you-restore .cb-btn-in-block {
+  background: var(--neutral);
+  color: var(--navy);
+}
+.you-restore .cb-btn-in-block.armed {
+  background: var(--danger);
+  color: var(--white);
+}
+.you-tally,
+.you-account,
+.you-erase-hint {
+  font-size: 14px;
+}
+.you-account {
+  margin: 0;
+  padding: 0 6px;
+}
+.you-costs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.you-signout {
+  width: 100%;
+}
+.you-erase {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 12px;
+  text-align: center;
+}
+.you-erase .cb-delete.armed {
+  text-decoration: underline;
+}
+.you-erase-hint {
+  max-width: 46ch;
+  margin: 0;
+}
+.you-page .notes-list,
+.you-page .excluded-list {
+  margin: 0;
+}
+
+/* ---------- People ---------- */
+.pp-list,
+.pp-invite {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pp-list .cb-block-title,
+.pp-invite .cb-block-title {
+  margin: 0;
+}
+.pp-people {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pp-person {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 22px;
+  background: var(--white);
+}
+.pp-person > .cb-letter,
+.pp-person > .avatar {
+  flex: none;
+  width: 52px;
+  height: 52px;
+}
+.pp-people > li:nth-child(3n + 1) .cb-letter,
+.pp-people > li:nth-child(3n + 1) .avatar-initials {
+  background: var(--pink);
+}
+.pp-people > li:nth-child(3n + 2) .cb-letter {
+  background: var(--sky);
+}
+.pp-people > li:nth-child(3n) .cb-letter {
+  background: var(--sand);
+}
+.pp-person-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pp-person-text strong {
+  font-size: 18px;
+}
+.pp-role-fixed {
+  margin-top: 8px;
+  font-weight: 600;
+}
+.pp-person-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.pp-role {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.pp-role select {
+  min-height: 48px;
+  padding: 0 44px 0 22px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--neutral);
+  color: var(--navy);
+  font: 500 17px/1 var(--font-body);
+  appearance: none;
+  cursor: pointer;
+}
+.pp-role .icon {
+  position: absolute;
+  right: 18px;
+  pointer-events: none;
+}
+.pp-remove {
+  min-height: 48px;
+  font-size: 15px;
+}
+.pp-roles {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.pp-roles legend {
+  margin-bottom: 8px;
+  padding: 0 4px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.pp-role-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 18px;
+  border-radius: 22px;
+  background: var(--white);
+  cursor: pointer;
+}
+.pp-role-card input {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 0;
+  accent-color: var(--navy);
+}
+.pp-role-card > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pp-role-card strong {
+  font-size: 18px;
+}
+.pp-role-card:has(input:focus-visible) {
+  outline: 3px solid var(--navy);
+}
+.pp-invite .cb-btn-main {
+  width: 100%;
+  margin-top: 6px;
+}
+.pp-note {
+  margin: 0;
+}
+
+/* ---------- First visit: your name ---------- */
+.modal.pm-page.nm-page {
+  background: var(--pink);
+  overflow: hidden;
+}
+.nm-page .modal-body {
+  position: relative;
+  gap: 20px;
+  padding-top: 48px;
+}
+.nm-title {
+  margin: 0;
+  font: 600 clamp(38px, 11vw, 56px) / 1.05 var(--font-display);
+  letter-spacing: -0.01em;
+}
+.nm-lede {
+  margin: 0;
+  font-size: 18px;
+}
+.nm-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+  border-radius: 32px;
+  background: var(--white);
+}
+.nm-card .cb-input {
+  background: var(--neutral);
+}
+.nm-card .cb-btn {
+  width: 100%;
+}
+.nm-drawing {
+  position: absolute;
+  right: -60px;
+  bottom: -90px;
+  width: min(78vw, 360px);
+  pointer-events: none;
+}
+
+@media (min-width: 1100px) {
+  .you-page .modal-body {
+    max-width: 1320px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .you-head {
+    flex-direction: row;
+    align-items: center;
+  }
+  .you-head .pm-title {
+    flex: 1;
+  }
+  .you-head .you-signout {
+    width: auto;
+    padding: 0 28px;
+  }
+  .you-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--gap-block);
+    align-items: start;
+  }
+  .you-grid:not(:has(> :nth-child(3))) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .you-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gap-block);
+  }
+  .you-erase {
+    align-items: flex-start;
+    text-align: left;
+  }
+  .nm-page .modal-body {
+    max-width: 640px;
+    width: 100%;
+    margin: 0 auto;
+    overflow: visible;
+  }
+  .nm-drawing {
+    position: fixed;
+    right: 4vw;
+    bottom: -120px;
+    width: 420px;
+  }
+}

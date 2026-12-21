@@ -1,8 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { drawingFor } from "../lib/drawings";
 import { resizePhoto } from "../lib/photos";
 import { initials, shouldAskForName, type Profile } from "../lib/profiles";
 import { loadProfiles, onProfiles, saveProfile, type Account } from "../lib/supabase";
 import { photoError } from "./Photo";
+import { Button } from "./blocks";
 import { Icon, Modal } from "./ui";
 
 /** Profile photos are only ever shown small. */
@@ -96,12 +98,20 @@ export function MemberChip({ userId, size = "small" }: { userId: string; size?: 
   );
 }
 
-/** The signed-in Member's profile screen: display name and photo (camera, library, drop or paste). */
-export function ProfileModal({ onClose, notify }: { onClose: () => void; notify: (m: string) => void }) {
+/**
+ * The pink block at the top of You: the signed-in Member's photo (camera, library, drop or paste)
+ * and display name. The name saves when they leave the field or press Enter.
+ */
+export function ProfileBlock({ notify }: { notify: (m: string) => void }) {
   const { me, saveMine } = useProfiles();
   const [name, setName] = useState(me?.displayName ?? "");
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
+  const saved = me?.displayName ?? "";
+  // Follow a change from another device while the field isn't being edited.
+  useEffect(() => {
+    if (document.activeElement?.id !== "profile-name") setName(saved);
+  }, [saved]);
 
   const setPhoto = async (file: File | undefined) => {
     if (!file) return;
@@ -121,42 +131,41 @@ export function ProfileModal({ onClose, notify }: { onClose: () => void; notify:
       notify("Couldn't remove your photo. Try again.");
     }
   };
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
+  const saveName = async () => {
+    const clean = name.trim();
+    if (clean === saved) return;
     try {
-      await saveMine({ displayName: name.trim() || null, nameAskedAt: me?.nameAskedAt ?? new Date().toISOString() });
-      notify("Saved your profile");
-      onClose();
+      await saveMine({ displayName: clean || null, nameAskedAt: me?.nameAskedAt ?? new Date().toISOString() });
+      notify("Saved your name");
     } catch {
-      notify("Couldn't save your profile. Try again.");
-    } finally {
-      setBusy(false);
+      notify("Couldn't save your name. Try again.");
     }
   };
   const fromTransfer = (dt: DataTransfer | null) => [...(dt?.files ?? [])].find((f) => f.type.startsWith("image/"));
 
   return (
-    <Modal title="Your profile" onClose={onClose}>
-      <form className="profile-form" onSubmit={submit}>
-        <div
-          className={`profile-photo${over ? " is-over" : ""}`}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            setPhoto(fromTransfer(e.dataTransfer));
-          }}
-          onPaste={(e) => setPhoto(fromTransfer(e.clipboardData))}
-        >
-          <Avatar profile={me ? { ...me, displayName: name || me.displayName } : undefined} size={96} />
-          <div className="btn-row">
-            <label className={`btn btn-small${busy ? " is-disabled" : ""}`}>
-              <Icon name="camera" size={16} /> {busy ? "Saving…" : me?.photo ? "Change photo" : "Add photo"}
+    <section
+      className={`cb-block cb-pink you-profile${over ? " is-over" : ""}`}
+      aria-label="Your name and photo"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        setPhoto(fromTransfer(e.dataTransfer));
+      }}
+      onPaste={(e) => setPhoto(fromTransfer(e.clipboardData))}
+    >
+      <div className="you-profile-top">
+        <Avatar profile={me ? { ...me, displayName: name || me.displayName } : undefined} size={112} />
+        <div className="you-profile-side">
+          <p>Others see your name and photo on your recipes and reviews, never your email.</p>
+          <div className="you-photo-buttons">
+            <label className={`cb-btn cb-btn-main you-photo-btn${busy ? " is-disabled" : ""}`}>
+              <Icon name="camera" size={18} /> {busy ? "Saving…" : me?.photo ? "Change photo" : "Add a photo"}
               <input
                 type="file"
                 accept="image/*"
@@ -169,36 +178,34 @@ export function ProfileModal({ onClose, notify }: { onClose: () => void; notify:
               />
             </label>
             {me?.photo && (
-              <button type="button" className="btn btn-small" onClick={removePhoto}>
-                <Icon name="trash" size={16} /> Remove
+              <button type="button" className="cb-btn cb-btn-quiet" onClick={removePhoto}>
+                Remove photo
               </button>
             )}
           </div>
-          <p className="hint">Or drop or paste a photo here.</p>
         </div>
-        <label className="field-label" htmlFor="profile-name">
-          Display name
-        </label>
-        <input
-          id="profile-name"
-          className="input"
-          maxLength={60}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="What should everyone call you?"
-        />
-        <p className="hint">Other Members see your name and photo on your Recipes and Reviews. They never see your email.</p>
-        <div className="btn-row">
-          <button className="btn btn-primary" type="submit" disabled={busy}>
-            Save
-          </button>
+      </div>
+      <div className="cb-field">
+        <label htmlFor="profile-name">Your name</label>
+        <div className="cb-input">
+          <input
+            id="profile-name"
+            maxLength={60}
+            value={name}
+            placeholder="What should everyone call you?"
+            onChange={(e) => setName(e.target.value)}
+            onBlur={saveName}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            }}
+          />
         </div>
-      </form>
-    </Modal>
+      </div>
+    </section>
   );
 }
 
-/** Asks a Member with no display name for one, once. Skipping counts as asked. */
+/** First visit: asks a Member with no display name for one, once. Skipping counts as asked. */
 export function NamePrompt({ notify }: { notify: (m: string) => void }) {
   const { enabled, loaded, me, saveMine } = useProfiles();
   const [name, setName] = useState("");
@@ -211,33 +218,38 @@ export function NamePrompt({ notify }: { notify: (m: string) => void }) {
       await saveMine({ displayName, nameAskedAt: new Date().toISOString() });
       if (displayName) notify(`Welcome, ${displayName}!`);
     } catch {
-      notify("Couldn't save your name. You can set it later from your profile.");
+      notify("Couldn't save your name. You can set it later in You and settings.");
     }
   };
+  const drawing = drawingFor("butternut-chickpea-curry");
 
   return (
-    <Modal title="What should we call you?" onClose={() => answer(null)}>
+    <Modal title="What should we call you?" onClose={() => answer(null)} className="pm-page nm-page" labelledBy="nm-title">
+      <h1 className="nm-title" id="nm-title">
+        What should we call you?
+      </h1>
+      <p className="nm-lede">Others see this name on your recipes and reviews, instead of your email.</p>
       <form
-        className="profile-form"
+        className="nm-card"
         onSubmit={(e) => {
           e.preventDefault();
           answer(name.trim() || null);
         }}
       >
-        <p>Other Members see this name on Recipes you add and Reviews you leave, instead of your email.</p>
-        <label className="field-label" htmlFor="first-name">
-          Display name
-        </label>
-        <input id="first-name" className="input" maxLength={60} autoFocus value={name} onChange={(e) => setName(e.target.value)} />
-        <div className="btn-row">
-          <button className="btn btn-primary" type="submit" disabled={!name.trim()}>
-            Save
-          </button>
-          <button className="btn" type="button" onClick={() => answer(null)}>
-            Skip for now
-          </button>
+        <div className="cb-field">
+          <label htmlFor="first-name">Your name</label>
+          <div className="cb-input">
+            <input id="first-name" maxLength={60} autoFocus autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
         </div>
+        <Button kind="main" type="submit" disabled={!name.trim()}>
+          That’s me
+        </Button>
+        <Button kind="second" onClick={() => answer(null)}>
+          Skip for now
+        </Button>
       </form>
+      {drawing && <img className="nm-drawing" src={drawing} alt="" />}
     </Modal>
   );
 }

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { bookDot } from "./components/SettingsModal";
 import { BrandMark } from "./components/Brand";
 import { StorePicker } from "./components/StorePicker";
 import { Icon, useToast } from "./components/ui";
@@ -12,8 +11,8 @@ import { RecipeDetail } from "./components/RecipeDetail";
 import { RecipeEditor } from "./components/RecipeEditor";
 import { PlanMeal, type PlanRequest } from "./components/PlanMeal";
 import { CookPage } from "./components/PantrySuggestions";
-import { SettingsModal } from "./components/SettingsModal";
-import { Avatar, NamePrompt, ProfileModal, useProfiles } from "./components/Profiles";
+import { saveTrouble, SettingsModal } from "./components/SettingsModal";
+import { Avatar, NamePrompt, useProfiles } from "./components/Profiles";
 import { addDays, today, weekStart } from "./lib/dates";
 import { useApp } from "./lib/store";
 import type { Recipe, Slot } from "./types";
@@ -58,7 +57,6 @@ export default function App() {
   const [planning, setPlanning] = useState<PlanRequest | null>(null);
   const [cooking, setCooking] = useState(false);
   const [settings, setSettings] = useState(false);
-  const [profileOpen, setProfileOpen] = useState(false);
   const profiles = useProfiles();
   const [toast, notify] = useToast();
 
@@ -126,19 +124,24 @@ export default function App() {
             ))}
           </nav>
           <StorePicker compact />
-          {profiles.enabled && (
-            <button className="icon-btn profile-btn" onClick={() => setProfileOpen(true)} aria-label="Your profile">
-              <Avatar profile={profiles.me} size={30} />
-            </button>
-          )}
-          <button className="icon-btn settings-btn" onClick={() => setSettings(true)} aria-label="Settings and backup">
-            <Icon name="settings" />
-            <span className={`sync-dot ${bookDot(sync.book)}`} aria-hidden="true" />
+          <button className="icon-btn profile-btn" onClick={() => setSettings(true)} aria-label="You and settings" title="You and settings">
+            {profiles.enabled ? (
+              <Avatar profile={profiles.me} size={40} />
+            ) : (
+              <span className="avatar avatar-initials" style={{ width: 40, height: 40 }} aria-hidden="true">
+                <Icon name="person" size={22} />
+              </span>
+            )}
           </button>
         </div>
       </header>
 
       <main className="main">
+        {saveTrouble(sync.book) && (
+          <p className="banner banner-warn" role="status">
+            {saveTrouble(sync.book)}
+          </p>
+        )}
         {sync.book === "signed-out" && (
           <p className="banner banner-warn">
             Sign in to Claude to see the latest recipes, prices and photos. Until then you're seeing the original spreadsheet.
@@ -193,17 +196,7 @@ export default function App() {
           notify={notify}
         />
       )}
-      {settings && (
-        <SettingsModal
-          onClose={() => setSettings(false)}
-          notify={notify}
-          onEditProfile={() => {
-            setSettings(false);
-            setProfileOpen(true);
-          }}
-        />
-      )}
-      {profileOpen && <ProfileModal onClose={() => setProfileOpen(false)} notify={notify} />}
+      {settings && <SettingsModal onClose={() => setSettings(false)} notify={notify} />}
       <NamePrompt notify={notify} />
       {toast}
     </div>
