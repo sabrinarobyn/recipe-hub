@@ -12,7 +12,7 @@ import { Modal } from "./ui";
 const SHOWN = 12;
 const COLOURS = ["var(--pink)", "var(--lime)", "var(--sky)", "var(--sand)"];
 
-function useSuggestions(): Suggestion[] {
+export function useSuggestions(): Suggestion[] {
   const { catalog } = useApp();
   const pantry = usePantry();
   return useMemo(() => suggestRecipes(pantry, catalog).slice(0, SHOWN), [pantry, catalog]);
@@ -66,9 +66,7 @@ function sentences(s: Suggestion, catalog: Catalog): { uses: string; buy: string
 
 /** Cook with what you've got: recipes that use what's in the Pantry, best match first. */
 export function CookPage({ open, onClose }: { open: Open; onClose: () => void }) {
-  const { catalog } = useApp();
   const suggestions = useSuggestions();
-  let prev: string | undefined;
   return (
     <Modal title="Cook with what you’ve got" onClose={onClose} className="pm-page cook-page" labelledBy="cook-title">
       <div className="pm-list-head">
@@ -97,35 +95,45 @@ export function CookPage({ open, onClose }: { open: Open; onClose: () => void })
           Tick things off your shopping list and they go into your pantry. Then this shows what you can cook with them.
         </Empty>
       ) : (
-        <ul className="cook-list">
-          {suggestions.map((s, i) => {
-            const r = catalog.recipes.get(s.recipeId);
-            if (!r) return null;
-            const start = i % COLOURS.length;
-            const order = [...COLOURS.slice(start), ...COLOURS.slice(0, start)];
-            const bg = order.find((c) => c !== prev && !clashes(r.id, c)) ?? order.find((c) => c !== prev)!;
-            prev = bg;
-            const { uses, buy } = sentences(s, catalog);
-            return (
-              <li key={r.id} className="cook-item" style={{ background: bg }}>
-                <button className="cook-dish" onClick={() => open.recipe(r.id)} aria-label={`See ${r.name}`}>
-                  <Dish recipe={r} />
-                </button>
-                <div className="cook-text">
-                  <h2 className="cook-name">
-                    <button className="cook-name-btn" onClick={() => open.recipe(r.id)}>
-                      {r.name}
-                    </button>
-                  </h2>
-                  <p>{uses}</p>
-                  {buy && <p>{buy}</p>}
-                </div>
-                <RoundButton icon="plus" label={`Plan ${r.name}`} onClick={() => open.addToPlan(r.id)} />
-              </li>
-            );
-          })}
-        </ul>
+        <CookList open={open} />
       )}
     </Modal>
+  );
+}
+
+/** The recipes that use what's in the Pantry, each in its own colour block with a + to plan it. */
+export function CookList({ open }: { open: Open }) {
+  const { catalog } = useApp();
+  const suggestions = useSuggestions();
+  let prev: string | undefined;
+  return (
+    <ul className="cook-list">
+      {suggestions.map((s, i) => {
+        const r = catalog.recipes.get(s.recipeId);
+        if (!r) return null;
+        const start = i % COLOURS.length;
+        const order = [...COLOURS.slice(start), ...COLOURS.slice(0, start)];
+        const bg = order.find((c) => c !== prev && !clashes(r.id, c)) ?? order.find((c) => c !== prev)!;
+        prev = bg;
+        const { uses, buy } = sentences(s, catalog);
+        return (
+          <li key={r.id} className="cook-item" style={{ background: bg }}>
+            <button className="cook-dish" onClick={() => open.recipe(r.id)} aria-label={`See ${r.name}`}>
+              <Dish recipe={r} />
+            </button>
+            <div className="cook-text">
+              <h2 className="cook-name">
+                <button className="cook-name-btn" onClick={() => open.recipe(r.id)}>
+                  {r.name}
+                </button>
+              </h2>
+              <p>{uses}</p>
+              {buy && <p>{buy}</p>}
+            </div>
+            <RoundButton icon="plus" label={`Plan ${r.name}`} onClick={() => open.addToPlan(r.id)} />
+          </li>
+        );
+      })}
+    </ul>
   );
 }
