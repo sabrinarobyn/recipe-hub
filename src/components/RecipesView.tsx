@@ -11,6 +11,7 @@ import { byReviews } from "../lib/kitchen";
 import { addDays, today } from "../lib/dates";
 import { LAPTOP, useMedia } from "../lib/useMedia";
 import type { Recipe } from "../types";
+import { clashes } from "../lib/drawings";
 
 /** Recipe cards take the block colours in turn: two columns, so a cycle of five keeps neighbours apart. */
 const CARD_COLOURS = ["var(--lime)", "var(--olive)", "var(--pink)", "var(--sand)", "var(--sky)"];
@@ -130,7 +131,7 @@ export function RecipesView({ open }: { open: Open }) {
             {s.missing > 0 && <span className="flag flag-bad">{s.missing} not at Woolies</span>}
             {s.problems > 0 && <span className="flag flag-bad">{s.problems} not costed</span>}
           </span>
-          <span className="rl-dish" aria-hidden="true">
+          <span className={`rl-dish${clashes(r.id, bg) ? " has-ring" : ""}`} aria-hidden="true">
             <Thumb recipe={r} />
           </span>
         </button>

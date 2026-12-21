@@ -716,9 +716,9 @@
   .modal-recipe .rc-for h3 {
     font-size: 32px;
   }
+  /* Not sticky: in a long recipe a sticky button sat on top of the ingredients. */
   .modal-recipe .rc-add-inline {
-    position: sticky;
-    bottom: 8px;
+    position: static;
     margin-top: auto;
     min-height: 60px;
     font-size: 17px;

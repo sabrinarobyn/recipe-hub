@@ -13,6 +13,7 @@ import { RecipeShelf, WeekBoard } from "./WeekBoard";
 import { defaultSlot, SLOTS } from "./AddToPlan";
 import { BatchStepper, ConfirmButton, Icon, Modal } from "./ui";
 import { Thumb } from "./Photo";
+import { clashes } from "../lib/drawings";
 import { PantrySuggestions } from "./PantrySuggestions";
 
 export function WeekSwitch({ week, setWeek }: { week: string; setWeek: (w: string) => void }) {
@@ -251,7 +252,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
                 </div>
                 {dayEntries.length > 1 && <ul className="wk-meals">{mealRows(dayEntries, lead)}</ul>}
                 {dayMacros(dayEntries)}
-                <span className="wk-hero-dish" aria-hidden="true">
+                <span className={`wk-hero-dish${clashes(r.id, "var(--pink)") ? " has-ring" : ""}`} aria-hidden="true">
                   <Thumb recipe={r} />
                 </span>
               </li>
@@ -292,7 +293,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
                     {lead.batches !== 1 ? ` · ×${lead.batches}` : ""}
                   </span>
                 </button>
-                <span className="wk-thumb" aria-hidden="true">
+                <span className={`wk-thumb${clashes(r.id, bg) ? " has-ring" : ""}`} aria-hidden="true">
                   <Thumb recipe={r} />
                 </span>
               </div>

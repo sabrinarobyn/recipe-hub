@@ -9,6 +9,7 @@ import { NutritionPanel } from "./Nutrition";
 import type { IngredientLine } from "../types";
 import { BatchStepper, ConfirmButton, Icon, Modal } from "./ui";
 import { PhotoField, photoError, Thumb } from "./Photo";
+import { clashes } from "../lib/drawings";
 import { MemberChip } from "./Profiles";
 import { formatStars, ReviewsSection, useReviews } from "./Reviews";
 import { kcal } from "./Nutrition";
@@ -136,7 +137,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
           {recipe.yield ? ` · ${recipe.yield}` : ""}
         </p>
         {wide && stats}
-        <span className="rc-dish" aria-hidden="true">
+        <span className={`rc-dish${clashes(recipe.id, "var(--pink)") ? " has-ring" : ""}`} aria-hidden="true">
           <Thumb recipe={recipe} />
         </span>
       </div>
