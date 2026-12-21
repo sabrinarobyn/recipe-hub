@@ -249,6 +249,8 @@ export interface Suggestion {
   coverage: number;
   /** Pantry Items it would use, with the amount of each (up to what's left), by Product key. */
   uses: { productKey: string; amount: number }[];
+  /** Products it needs that the Pantry doesn't cover in full, by Product key. */
+  buy: string[];
 }
 
 /**
@@ -268,9 +270,11 @@ export function suggestRecipes(pantry: Pantry, catalog: Catalog): Suggestion[] {
     let covered = 0;
     let shares = 0;
     const uses: Suggestion["uses"] = [];
+    const buy: string[] = [];
     for (const [key, qty] of need) {
       const have = Math.min(qty, pantryAmount(pantry, key));
       if (have > 0) uses.push({ productKey: key, amount: have });
+      if (have < qty) buy.push(key);
       const product = catalog.products.get(key)!;
       total += usedCost(product, qty, catalog) ?? 0;
       covered += usedCost(product, have, catalog) ?? 0;
@@ -280,7 +284,8 @@ export function suggestRecipes(pantry: Pantry, catalog: Catalog): Suggestion[] {
     // Unpriced Products can't be weighted by cost; fall back to an even share each.
     const coverage = total > 0 ? covered / total : shares / need.size;
     uses.sort((a, b) => a.productKey.localeCompare(b.productKey));
-    out.push({ recipeId: recipe.id, coverage, uses });
+    buy.sort((a, b) => a.localeCompare(b));
+    out.push({ recipeId: recipe.id, coverage, uses, buy });
   }
   return out.sort((a, b) => b.coverage - a.coverage);
 }

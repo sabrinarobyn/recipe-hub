@@ -18,7 +18,7 @@ let app: ReturnType<typeof useApp>;
 
 function Screens() {
   app = useApp();
-  const open = { notify: vi.fn(), goTo: vi.fn(), editRecipe: vi.fn(), recipe: vi.fn(), addToPlan: vi.fn() };
+  const open = { notify: vi.fn(), goTo: vi.fn(), editRecipe: vi.fn(), recipe: vi.fn(), addToPlan: vi.fn(), changeMeal: vi.fn(), cook: vi.fn() };
   const [selectedWeek, setWeek] = useState(week);
   const props = { open, week: selectedWeek, setWeek };
   return (
@@ -291,7 +291,7 @@ test("a missing Checkers pack size leaves pack count and cost blank in the CSV",
 
 test("the full Checkers average excludes Recipes that need Woolworths fallback prices", async () => {
   await act(async () => app.actions.setStore("checkers"));
-  const open = { notify: vi.fn(), goTo: vi.fn(), editRecipe: vi.fn(), recipe: vi.fn(), addToPlan: vi.fn() };
+  const open = { notify: vi.fn(), goTo: vi.fn(), editRecipe: vi.fn(), recipe: vi.fn(), addToPlan: vi.fn(), changeMeal: vi.fn(), cook: vi.fn() };
   await act(async () => root.render(<AppDataProvider><RecipesView open={open} /></AppDataProvider>));
   // Of 65 costable bundled Recipes, 52 have a Checkers match for every Product.
   expect(document.querySelector(".rl-lede")?.textContent).toContain("full Checkers prices R 129.41");
