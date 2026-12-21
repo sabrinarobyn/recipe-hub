@@ -1,23 +1,27 @@
 import { useMemo, useRef, useState } from "react";
 import { summarizeRecipe, lineCost } from "../lib/costing";
-import { packLabel, rand, slugify, uid } from "../lib/format";
+import { qty as qtyLabel, rand, randTotal, slugify, uid } from "../lib/format";
 import { guessQty } from "../lib/guess";
-import { buildCatalog, seedRecipeIds, useApp } from "../lib/store";
+import { buildCatalog, editState, seedRecipeIds, useApp } from "../lib/store";
+import { LAPTOP, useMedia } from "../lib/useMedia";
 import type { IngredientLine, LineKind, Product, Recipe } from "../types";
-import { ProductEditor } from "./PricesView";
-import { Icon, Modal, NumberField } from "./ui";
-import { PhotoField, photoError } from "./Photo";
-import { kcal, MacroLine } from "./Nutrition";
+import { ProductEditor, ProductPicture } from "./PricesView";
+import { Button, Chip, DeleteButton, RoundButton } from "./blocks";
+import { ConfirmButton, Icon, Modal, NumberField } from "./ui";
+import { Dish, photoError, usePhotoPicker } from "./Photo";
 import { recipeNutrition } from "../lib/nutrition";
+import { drawingFor } from "../lib/drawings";
 
-const KINDS: { id: LineKind; label: string }[] = [
-  { id: "product", label: "Woolworths product" },
-  { id: "basic", label: "Pantry basic (not costed)" },
-  { id: "missing", label: "Not at Woolworths" },
-  { id: "recipe", label: "Another recipe" },
+/** The other things an ingredient can be, besides a product to buy at Woolworths. */
+const OTHER_KINDS: { id: Exclude<LineKind, "product">; label: string }[] = [
+  { id: "basic", label: "Already have it" },
+  { id: "missing", label: "Woolworths doesn’t sell it" },
+  { id: "recipe", label: "It’s another recipe" },
 ];
 
 const NEW_CATEGORY = "__new__";
+/** Categories shown before "More". */
+const FIRST_CATEGORIES = 4;
 
 export function RecipeEditor({
   recipe,
@@ -30,7 +34,8 @@ export function RecipeEditor({
   onSaved: (r: Recipe) => void;
   notify: (m: string) => void;
 }) {
-  const { catalog, data, actions, photos, canEditBook } = useApp();
+  const { catalog, data, actions, photos, canEditBook, canEditRecipe } = useApp();
+  const wide = useMedia(LAPTOP);
   /** undefined = photo unchanged; null = remove it. */
   const [photo, setPhoto] = useState<string | null | undefined>(undefined);
   const isNew = !recipe;
@@ -44,17 +49,29 @@ export function RecipeEditor({
         yield: "",
         link: "",
         servings: 4,
-        lines: [{ id: uid(), text: "", kind: "product" }],
+        lines: [],
       },
   );
   const [newCategory, setNewCategory] = useState("");
+  const [moreCategories, setMoreCategories] = useState(() => {
+    const i = catalog.categories.indexOf(recipe?.category ?? "Mains");
+    return i >= FIRST_CATEGORIES;
+  });
   const [creatingFor, setCreatingFor] = useState<string | null>(null);
+  /** The one ingredient that's open. A new recipe starts with none, and the "next one" box. */
+  const [openLine, setOpenLine] = useState<string | null>(null);
+  const [nextText, setNextText] = useState("");
   const [error, setError] = useState("");
+  const picker = usePhotoPicker((u) => setPhoto(u), notify);
+  const photoUrl = photo === undefined ? photos[draft.id] : (photo ?? undefined);
 
   const set = (patch: Partial<Recipe>) => setDraft((d) => ({ ...d, ...patch }));
   const setLine = (id: string, patch: Partial<IngredientLine>) =>
     setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
-  const removeLine = (id: string) => setDraft((d) => ({ ...d, lines: d.lines.filter((l) => l.id !== id) }));
+  const removeLine = (id: string) => {
+    setDraft((d) => ({ ...d, lines: d.lines.filter((l) => l.id !== id) }));
+    setOpenLine(null);
+  };
   const moveLine = (id: string, dir: -1 | 1) =>
     setDraft((d) => {
       const i = d.lines.findIndex((l) => l.id === id);
@@ -64,7 +81,12 @@ export function RecipeEditor({
       [lines[i], lines[j]] = [lines[j], lines[i]];
       return { ...d, lines };
     });
-  const addLine = () => setDraft((d) => ({ ...d, lines: [...d.lines, { id: uid(), text: "", kind: "product" }] }));
+  const addLine = (text: string) => {
+    const id = uid();
+    setDraft((d) => ({ ...d, lines: [...d.lines, { id, text, kind: "product" }] }));
+    setOpenLine(id);
+    setNextText("");
+  };
 
   // Cost the draft as if it were saved.
   const draftId = draft.id || "__draft__";
@@ -132,127 +154,162 @@ export function RecipeEditor({
     return "";
   }
 
-  return (
-    <Modal
-      wide
-      title={isNew ? "New recipe" : `Edit ${recipe!.name}`}
-      onClose={onClose}
-      footer={
-        <>
-          <div className="foot-left editor-total">
-            <span className="cost-label">Cost per make</span>
-            <span className="num">{rand(preview.cost.perMake)}</span>
-            <span className="cost-label">From scratch</span>
-            <span className="num">{rand(preview.cost.shop)}</span>
-            <span className="cost-label">Per serving</span>
-            <span className="num">{kcal((preview.nutrition.perServing ?? preview.nutrition.total).kcal)}</span>
-          </div>
-          <button className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn btn-primary" onClick={save}>
-            {isNew ? "Add recipe" : "Save changes"}
-          </button>
-        </>
-      }
-    >
-      <PhotoField
-        recipe={draft}
-        url={photo === undefined ? photos[draft.id] : (photo ?? undefined)}
-        onChange={(url) => setPhoto(url)}
-        notify={notify}
-      />
-      <div className="form-grid">
-        <label className="field span-2">
-          <span className="field-label">Recipe name</span>
-          <input id="recipe-name" className="input" value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Sheet-pan Chicken & Veg" autoFocus={isNew} />
-        </label>
-        <label className="field">
-          <span className="field-label">Category</span>
-          <select id="recipe-category" className="input" value={draft.category} onChange={(e) => set({ category: e.target.value })}>
-            {catalog.categories.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-            <option value={NEW_CATEGORY}>New category…</option>
-          </select>
-        </label>
-        {draft.category === NEW_CATEGORY ? (
-          <label className="field">
-            <span className="field-label">New category name</span>
-            <input id="recipe-new-category" className="input" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="e.g. Kids' lunchboxes" />
-          </label>
-        ) : (
-          <label className="field">
-            <span className="field-label">Serves / makes (optional)</span>
-            <input id="recipe-yield" className="input" value={draft.yield} onChange={(e) => set({ yield: e.target.value })} placeholder="e.g. Serves 4" />
-          </label>
-        )}
-        <label className="field">
-          <span className="field-label">Portions it makes (for calories per serving)</span>
-          <NumberField id="recipe-servings" value={draft.servings ?? null} onCommit={(n) => set({ servings: n && n > 0 ? n : null })} placeholder="e.g. 4" />
-        </label>
-        <div className="field editor-nutrition">
-          <span className="field-label">{preview.nutrition.perServing ? "Per serving" : "Whole recipe"}</span>
-          <MacroLine m={preview.nutrition.perServing ?? preview.nutrition.total} />
-        </div>
-        <label className="field span-2">
-          <span className="field-label">Method notes (optional)</span>
-          <textarea id="recipe-notes" className="input" rows={2} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="e.g. Bake 180°C for 40 min." />
-        </label>
-        <label className="field span-2">
-          <span className="field-label">Link to the recipe (optional)</span>
-          <input id="recipe-link" className="input" value={draft.link} onChange={(e) => set({ link: e.target.value })} placeholder="https://…" />
-        </label>
-      </div>
 
-      <h3 className="sub-head">Ingredients</h3>
-      <p className="hint">
-        Write each ingredient as the recipe says it, then match it to a Woolworths product and the amount used. Amounts are in the
-        product's unit (g, ml, or a count), so the app can work out the share of the pack.
-      </p>
-      <ol className="line-editor">
+  const servings = draft.servings && draft.servings > 0 ? draft.servings : null;
+  const perServing = preview.cost.perMake != null && servings ? preview.cost.perMake / servings : null;
+  const kcal = (preview.nutrition.perServing ?? preview.nutrition.total).kcal;
+  const state = recipe ? editState(data.recipeEdits, seedRecipeIds, recipe.id) : null;
+  const canDelete = !!recipe && canEditRecipe(recipe.id);
+  const categories = catalog.categories.includes(draft.category) || draft.category === NEW_CATEGORY ? catalog.categories : [...catalog.categories, draft.category];
+  const shownCategories = moreCategories ? categories : categories.slice(0, FIRST_CATEGORIES);
+  const stepServings = (dir: -1 | 1) => set({ servings: Math.max(1, (servings ?? 4) + dir) });
+  const title = isNew ? "New recipe" : "Change recipe";
+
+  const nameBlock = (
+    <section className="cb-block cb-pink re-block" aria-label="Name and photo">
+      <div className="cb-field">
+        <label htmlFor="recipe-name">What’s it called?</label>
+        <div className="cb-input">
+          <input id="recipe-name" value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="e.g. Sheet-pan Chicken & Veg" autoFocus={isNew} />
+        </div>
+      </div>
+      <div className="re-photo">
+        <span className="re-photo-pic">
+          {photoUrl ? <img src={photoUrl} alt={`Photo of ${draft.name}`} /> : <Dish recipe={{ ...draft, name: draft.name || "?" }} />}
+        </span>
+        <div className="re-photo-text">
+          <p>
+            {photoUrl
+              ? "Your photo shows on the recipe and the week."
+              : drawingFor(draft.id)
+                ? "This drawing shows until you add your own photo."
+                : "Its first letter shows until you add a photo."}
+          </p>
+          <div className="re-photo-buttons">
+            <Button kind="in-block" onClick={picker.open} disabled={picker.busy}>
+              <Icon name="camera" size={18} /> {picker.busy ? "Adding…" : photoUrl ? "Change photo" : "Add a photo"}
+            </Button>
+            {photoUrl && (
+              <Button kind="quiet" className="re-white" onClick={() => setPhoto(null)}>
+                Remove
+              </Button>
+            )}
+          </div>
+        </div>
+        {picker.input}
+      </div>
+    </section>
+  );
+
+  const servesBlock = (
+    <section className="cb-block cb-sky re-block" aria-label="Serves and category">
+      <div className="re-serves">
+        <h2 className="cb-block-title">{servings ? `Serves ${servings}` : "How many does it serve?"}</h2>
+        <div className="re-serves-buttons">
+          <RoundButton icon="minus" label="One fewer" onClick={() => stepServings(-1)} disabled={(servings ?? 4) <= 1} />
+          <RoundButton icon="plus" label="One more" onClick={() => stepServings(1)} />
+        </div>
+      </div>
+      <div className="re-chips" role="group" aria-label="Category">
+        {shownCategories.map((c) => (
+          <Chip key={c} chosen={draft.category === c} onClick={() => set({ category: c })}>
+            {c}
+          </Chip>
+        ))}
+        {moreCategories ? (
+          <Chip chosen={draft.category === NEW_CATEGORY} onClick={() => set({ category: NEW_CATEGORY })}>
+            New category
+          </Chip>
+        ) : (
+          <Chip chosen={false} onClick={() => setMoreCategories(true)}>
+            More
+          </Chip>
+        )}
+      </div>
+      {draft.category === NEW_CATEGORY && (
+        <div className="cb-field">
+          <label htmlFor="recipe-new-category">New category name</label>
+          <div className="cb-input">
+            <input id="recipe-new-category" value={newCategory} onChange={(e) => setNewCategory(e.target.value)} placeholder="e.g. Kids’ lunchboxes" autoFocus />
+          </div>
+        </div>
+      )}
+      <div className="cb-field">
+        <label htmlFor="recipe-yield">What it makes (optional)</label>
+        <div className="cb-input">
+          <input id="recipe-yield" value={draft.yield} onChange={(e) => set({ yield: e.target.value })} placeholder="e.g. 12 muffins" />
+        </div>
+      </div>
+    </section>
+  );
+
+  const ingredients = (
+    <section className="cb-block cb-lime re-block re-ingredients" aria-labelledby="re-ing-title">
+      <div className="re-ing-head">
+        <h2 className="cb-block-title" id="re-ing-title">
+          Ingredients
+        </h2>
+        <span>{draft.lines.length} in all</span>
+      </div>
+      <ol className="re-lines">
         {draft.lines.map((line, i) => {
           const product = line.productKey ? catalog.products.get(line.productKey) : undefined;
+          const sub = line.kind === "recipe" && line.recipeId ? catalog.recipes.get(line.recipeId) : undefined;
           const cost = lineCost({ ...line }, preview.cat);
+          const picture = sub ? <Dish recipe={sub} /> : <ProductPicture name={product?.name ?? (line.text || "?")} />;
+          if (openLine !== line.id) {
+            const amount =
+              line.kind === "basic"
+                ? "Have it"
+                : line.kind === "missing"
+                  ? "Not sold"
+                  : line.kind === "recipe"
+                    ? `${line.qty ?? 1} batch${(line.qty ?? 1) === 1 ? "" : "es"}`
+                    : product && line.qty
+                      ? qtyLabel(line.qty, product.unit)
+                      : "Choose";
+            return (
+              <li key={line.id}>
+                <button type="button" className="re-line" onClick={() => setOpenLine(line.id)} aria-label={`Change ${line.text || "this ingredient"}`}>
+                  <span className="cb-row-pic">{picture}</span>
+                  <span className="cb-row-text">
+                    <span className="re-line-text">{line.text || productName(line) || "New ingredient"}</span>
+                    <span className="cb-row-facts">
+                      {line.kind === "product"
+                        ? (product?.name ?? "Nothing chosen to buy yet")
+                        : line.kind === "recipe"
+                          ? (sub?.name ?? "Choose the recipe")
+                          : line.kind === "basic"
+                            ? "Already in the cupboard"
+                            : "Not at Woolworths"}
+                      {line.substitute ? ". A swap" : ""}
+                    </span>
+                  </span>
+                  <span className="re-line-end">
+                    <strong>{amount}</strong>
+                    {cost != null && (line.kind === "product" || line.kind === "recipe") && <span>{rand(cost)}</span>}
+                  </span>
+                </button>
+              </li>
+            );
+          }
           return (
-            <li key={line.id} className="line-edit">
-              <div className="line-edit-top">
+            <li key={line.id} className="re-open">
+              <div className="re-open-head">
+                <span className="cb-row-pic">{picture}</span>
                 <input
                   id={`line-text-${line.id}`}
-                  className="input line-text"
+                  className="re-open-text"
                   value={line.text}
                   onChange={(e) => setLine(line.id, { text: e.target.value })}
-                  placeholder={`Ingredient ${i + 1}, e.g. 500 g baby spinach`}
-                  aria-label={`Ingredient ${i + 1}`}
+                  placeholder="As the recipe says, e.g. 500 g baby spinach"
+                  aria-label={`Ingredient ${i + 1}, as the recipe says it`}
+                  autoFocus={!line.text}
                 />
-                <select
-                  id={`line-kind-${line.id}`}
-                  className="input line-kind"
-                  value={line.kind}
-                  onChange={(e) => setLine(line.id, { kind: e.target.value as LineKind })}
-                  aria-label="Type"
-                >
-                  {KINDS.map((k) => (
-                    <option key={k.id} value={k.id}>
-                      {k.label}
-                    </option>
-                  ))}
-                </select>
-                <span className="line-tools">
-                  <button className="icon-btn" onClick={() => moveLine(line.id, -1)} disabled={i === 0} aria-label="Move up">
-                    ↑
-                  </button>
-                  <button className="icon-btn" onClick={() => moveLine(line.id, 1)} disabled={i === draft.lines.length - 1} aria-label="Move down">
-                    ↓
-                  </button>
-                  <button className="icon-btn" onClick={() => removeLine(line.id)} aria-label="Remove ingredient">
-                    <Icon name="trash" size={16} />
-                  </button>
-                </span>
               </div>
-
               {line.kind === "product" && (
-                <div className="line-edit-detail">
+                <>
+                  <span className="re-label">What do you buy?</span>
                   <ProductPicker
                     id={`line-product-${line.id}`}
                     products={catalog.productList}
@@ -262,27 +319,29 @@ export function RecipeEditor({
                     onPick={(p) => setLine(line.id, { productKey: p.key, qty: line.qty ?? guessQty(line.text, p.unit) })}
                     onCreate={() => setCreatingFor(line.id)}
                   />
-                  <label className="qty-field">
-                    <NumberField id={`line-qty-${line.id}`} value={line.qty} onCommit={(n) => setLine(line.id, { qty: n })} placeholder="Amount" ariaLabel="Amount used" />
-                    <span className="unit">{product ? product.unit : ""}</span>
-                  </label>
-                  <span className="line-cost num">{rand(cost)}</span>
+                  <div className="re-amount">
+                    <label className="re-qty">
+                      <NumberField id={`line-qty-${line.id}`} className="" value={line.qty} onCommit={(n) => setLine(line.id, { qty: n })} placeholder="How much" ariaLabel="Amount used" />
+                      <span>{product?.unit ?? ""}</span>
+                    </label>
+                    <strong className="re-cost">{rand(cost)}</strong>
+                    <button type="button" className="re-bin" onClick={() => removeLine(line.id)} aria-label="Take this ingredient out">
+                      <Icon name="trash" size={20} />
+                    </button>
+                  </div>
                   {product && (
-                    <span className="hint line-hint">
-                      Pack: {packLabel(product.packSize, product.unit)} at {rand(product.today)}
-                    </span>
+                    <p className="re-hint">
+                      In {product.unit === "ea" ? "how many" : product.unit}. The pack is {qtyLabel(product.packSize ?? 0, product.unit)}, so this is part of a pack.
+                    </p>
                   )}
-                  <label className="check-label">
-                    <input id={`line-sub-${line.id}`} type="checkbox" checked={!!line.substitute} onChange={(e) => setLine(line.id, { substitute: e.target.checked })} />
-                    Substitute
-                  </label>
-                </div>
+                </>
               )}
               {line.kind === "recipe" && (
-                <div className="line-edit-detail">
+                <>
+                  <span className="re-label">Which recipe?</span>
                   <select
                     id={`line-recipe-${line.id}`}
-                    className="input"
+                    className="re-select"
                     value={line.recipeId ?? ""}
                     onChange={(e) => setLine(line.id, { recipeId: e.target.value || undefined })}
                     aria-label="Recipe"
@@ -294,29 +353,197 @@ export function RecipeEditor({
                       </option>
                     ))}
                   </select>
-                  <label className="qty-field">
-                    <NumberField id={`line-batches-${line.id}`} value={line.qty ?? 1} onCommit={(n) => setLine(line.id, { qty: n ?? 1 })} ariaLabel="Batches" />
-                    <span className="unit">batch</span>
-                  </label>
-                  <span className="line-cost num">{rand(cost)}</span>
+                  <div className="re-amount">
+                    <label className="re-qty">
+                      <NumberField id={`line-batches-${line.id}`} className="" value={line.qty ?? 1} onCommit={(n) => setLine(line.id, { qty: n ?? 1 })} ariaLabel="Batches" />
+                      <span>batch</span>
+                    </label>
+                    <strong className="re-cost">{rand(cost)}</strong>
+                    <button type="button" className="re-bin" onClick={() => removeLine(line.id)} aria-label="Take this ingredient out">
+                      <Icon name="trash" size={20} />
+                    </button>
+                  </div>
+                </>
+              )}
+              {(line.kind === "basic" || line.kind === "missing") && (
+                <div className="re-amount">
+                  <p className="re-kind-note">
+                    {line.kind === "basic" ? "You keep this in the cupboard, so it isn’t costed or added to the list." : "It goes on the list to buy elsewhere, without a price."}
+                  </p>
+                  <button type="button" className="re-bin" onClick={() => removeLine(line.id)} aria-label="Take this ingredient out">
+                    <Icon name="trash" size={20} />
+                  </button>
                 </div>
               )}
-              <input
-                id={`line-note-${line.id}`}
-                className="input line-note-input"
-                value={line.note ?? ""}
-                onChange={(e) => setLine(line.id, { note: e.target.value })}
-                placeholder="Note (optional), e.g. 1 onion taken as 150 g"
-                aria-label="Note"
-              />
+              <div className="re-chips re-kinds" role="group" aria-label="What is it?">
+                {line.kind !== "product" && (
+                  <Chip chosen={false} onClick={() => setLine(line.id, { kind: "product" })}>
+                    Buy it at Woolworths
+                  </Chip>
+                )}
+                {OTHER_KINDS.map((k) => (
+                  <Chip key={k.id} chosen={line.kind === k.id} onClick={() => setLine(line.id, { kind: line.kind === k.id ? "product" : k.id })}>
+                    {k.label}
+                  </Chip>
+                ))}
+                {line.kind === "product" && (
+                  <Chip chosen={!!line.substitute} onClick={() => setLine(line.id, { substitute: !line.substitute })}>
+                    It’s a swap
+                  </Chip>
+                )}
+              </div>
+              <div className="cb-field">
+                <label htmlFor={`line-note-${line.id}`}>Note (optional)</label>
+                <div className="cb-input re-grey">
+                  <input id={`line-note-${line.id}`} value={line.note ?? ""} onChange={(e) => setLine(line.id, { note: e.target.value })} placeholder="e.g. 1 onion taken as 150 g" />
+                </div>
+              </div>
+              <div className="re-open-foot">
+                <span className="re-move">
+                  <button type="button" onClick={() => moveLine(line.id, -1)} disabled={i === 0} aria-label="Move up">
+                    ↑
+                  </button>
+                  <button type="button" onClick={() => moveLine(line.id, 1)} disabled={i === draft.lines.length - 1} aria-label="Move down">
+                    ↓
+                  </button>
+                </span>
+                <Button kind="in-block" onClick={() => setOpenLine(null)}>
+                  Done
+                </Button>
+              </div>
             </li>
           );
         })}
       </ol>
-      <button className="btn" onClick={addLine}>
-        <Icon name="plus" /> Add ingredient
-      </button>
-      {error && <p className="form-error">{error}</p>}
+      <form
+        className="re-next"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (nextText.trim()) addLine(nextText.trim());
+        }}
+      >
+        <button type="submit" className="re-next-add" aria-label="Add this ingredient" onClick={(e) => !nextText.trim() && (e.preventDefault(), addLine(""))}>
+          <Icon name="plus" size={20} />
+        </button>
+        <input id="recipe-next-line" value={nextText} onChange={(e) => setNextText(e.target.value)} placeholder="Type the next one, like 2 eggs" aria-label="Next ingredient" />
+      </form>
+    </section>
+  );
+
+  const method = (
+    <section className="cb-block cb-sand re-block" aria-labelledby="re-method-title">
+      <h2 className="cb-block-title" id="re-method-title">
+        How do you make it?
+      </h2>
+      <textarea id="recipe-notes" className="re-textarea" rows={5} value={draft.notes} onChange={(e) => set({ notes: e.target.value })} placeholder="e.g. Bake at 180°C for 40 minutes." aria-label="Method" />
+      <div className="cb-field">
+        <label htmlFor="recipe-link">Where’s it from?</label>
+        <div className="cb-input">
+          <input id="recipe-link" value={draft.link} onChange={(e) => set({ link: e.target.value })} placeholder="Paste a link" />
+        </div>
+      </div>
+    </section>
+  );
+
+  const totals = (
+    <section className="cb-block cb-olive re-totals" aria-label="Cost and calories">
+      <span>
+        <strong>{perServing != null ? randTotal(perServing) : randTotal(preview.cost.perMake)}</strong>
+        <span>{perServing != null ? "a serving" : preview.cost.perMake != null ? "to make" : "some prices missing"}</span>
+      </span>
+      <span className="re-totals-end">
+        <strong>{Math.round(kcal)} kcal</strong>
+        <span>{preview.nutrition.perServing ? "a serving" : "in all"}</span>
+      </span>
+      <p className="re-totals-note">
+        {rand(preview.cost.perMake)} to make, {rand(preview.cost.shop)} buying every pack from scratch.
+      </p>
+    </section>
+  );
+
+  const ends = !isNew && (canDelete || (state === "edited" && canEditBook)) && (
+    <div className="re-end">
+      {state === "edited" && canEditBook && (
+        <ConfirmButton
+          className="cb-btn cb-btn-quiet"
+          onConfirm={() => {
+            actions.resetRecipe(recipe!.id);
+            notify("Put back the original recipe");
+            onClose();
+          }}
+        >
+          Undo my changes
+        </ConfirmButton>
+      )}
+      {canDelete && (
+        <DeleteRecipe
+          onConfirm={() => {
+            actions.deleteRecipe(recipe!.id);
+            notify(`Deleted ${recipe!.name}`);
+            onClose();
+          }}
+        />
+      )}
+    </div>
+  );
+
+  return (
+    <Modal
+      title={title}
+      onClose={onClose}
+      className="pm-page re-page"
+      labelledBy="re-title"
+      footer={
+        wide ? undefined : (
+          <Button kind="main" onClick={save}>
+            {isNew ? "Add recipe" : "Save recipe"}
+          </Button>
+        )
+      }
+    >
+      <div className="re-head">
+        {!wide && <RoundButton icon="back" label="Back without saving" onClick={onClose} />}
+        <h1 className="pm-title" id="re-title">
+          {title}
+        </h1>
+        {wide && (
+          <div className="pm-head-buttons">
+            <Button kind="second" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button kind="main" onClick={save}>
+              {isNew ? "Add recipe" : "Save recipe"}
+            </Button>
+          </div>
+        )}
+      </div>
+      {error && (
+        <p className="cb-error re-error" role="alert">
+          {error}
+        </p>
+      )}
+      {wide ? (
+        <div className="re-grid">
+          <div className="re-col">
+            {nameBlock}
+            {servesBlock}
+          </div>
+          <div className="re-col">{ingredients}</div>
+          <div className="re-col">
+            {method}
+            {totals}
+          </div>
+        </div>
+      ) : (
+        <>
+          {nameBlock}
+          {servesBlock}
+          {ingredients}
+          {method}
+          {totals}
+        </>
+      )}
+      {ends}
 
       {creatingFor && (
         <ProductEditor
@@ -331,6 +558,15 @@ export function RecipeEditor({
         />
       )}
     </Modal>
+  );
+}
+
+function DeleteRecipe({ onConfirm }: { onConfirm: () => void }) {
+  const [armed, setArmed] = useState(false);
+  return (
+    <DeleteButton onClick={() => (armed ? onConfirm() : setArmed(true))} onBlur={() => setArmed(false)}>
+      {armed ? "Tap again to delete it" : "Delete this recipe"}
+    </DeleteButton>
   );
 }
 
