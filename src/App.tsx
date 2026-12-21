@@ -40,7 +40,7 @@ export type Open = {
   recipe: (id: string) => void;
   editRecipe: (recipe: Recipe | "new") => void;
   /** Open Plan a meal to add one. With no recipe, it starts with the recipe list. */
-  addToPlan: (recipeId?: string | null, date?: string, batches?: number, slot?: Slot) => void;
+  addToPlan: (recipeId?: string | null, date?: string, batches?: number, slot?: Slot, replaces?: string) => void;
   /** Open Plan a meal to change a meal already on the week. */
   changeMeal: (entryId: string) => void;
   /** Open Cook with what you've got. */
@@ -86,7 +86,8 @@ export default function App() {
       setDetailId(null);
       setEditing(r);
     },
-    addToPlan: (recipeId, date, batches, slot) => setPlanning({ kind: "add", recipeId: recipeId ?? undefined, date, batches, slot }),
+    addToPlan: (recipeId, date, batches, slot, replaces) =>
+      setPlanning({ kind: "add", recipeId: recipeId ?? undefined, date, batches, slot, replaces }),
     changeMeal: (entryId) => setPlanning({ kind: "change", entryId }),
     cook: () => setCooking(true),
     notify,
