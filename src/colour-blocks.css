@@ -3355,6 +3355,13 @@ button.cb-row {
 .re-white.cb-btn-quiet {
   background: var(--white);
 }
+.re-email-address {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.re-email a.cb-btn {
+  text-decoration: none;
+}
 .re-photo {
   display: flex;
   align-items: center;

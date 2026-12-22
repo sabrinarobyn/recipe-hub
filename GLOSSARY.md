@@ -25,6 +25,10 @@ A dish in the Recipe Book, made of ingredient lines each matched to a Product an
 The Member who added a Recipe. An Author can edit their own Recipes; Editors can edit any Recipe.
 _Avoid_: Owner, creator
 
+**Recipe Inbox**:
+The email address Members send recipes to. A scheduled task reads them and adds each as a Recipe, with the sender as its Author.
+_Avoid_: Submission form, queue
+
 **Main Photo**:
 The one photo that represents a Recipe in the Recipe Book, chosen by its Author or by Editors.
 _Avoid_: Cover, thumbnail

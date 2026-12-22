@@ -591,3 +591,11 @@ export async function resolveHeldPrice(h: Pick<HeldPrice, "product_key" | "store
   const { error } = await query.eq("product_key", h.product_key).eq("store", h.store);
   if (error) throw error;
 }
+
+/** Where Members email recipes to be added (docs/recipes-by-email.md), or null when it isn't set up. */
+export async function loadRecipeInbox(): Promise<string | null> {
+  const sb = await getClient();
+  const { data, error } = await sb.from("recipe_inbox").select("address").maybeSingle();
+  if (error) throw error;
+  return (data as { address: string } | null)?.address ?? null;
+}

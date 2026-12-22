@@ -5,6 +5,7 @@ import { guessQty } from "../lib/guess";
 import { buildCatalog, editState, seedRecipeIds, useApp } from "../lib/store";
 import { LAPTOP, useMedia } from "../lib/useMedia";
 import type { IngredientLine, LineKind, Product, Recipe } from "../types";
+import { EmailRecipe } from "./EmailRecipe";
 import { ProductEditor, ProductPicture } from "./PricesView";
 import { Button, Chip, DeleteButton, RoundButton } from "./blocks";
 import { ConfirmButton, Icon, Modal, NumberField } from "./ui";
@@ -539,6 +540,7 @@ export function RecipeEditor({
           <div className="re-col">
             {nameBlock}
             {servesBlock}
+            {isNew && <EmailRecipe notify={notify} />}
           </div>
           <div className="re-col">{ingredients}</div>
           <div className="re-col">
@@ -548,6 +550,7 @@ export function RecipeEditor({
         </div>
       ) : (
         <>
+          {isNew && <EmailRecipe notify={notify} />}
           {nameBlock}
           {servesBlock}
           {ingredients}
