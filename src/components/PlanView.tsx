@@ -2,11 +2,11 @@ import { useMemo, useState } from "react";
 import type { Open } from "../App";
 import { buildShoppingList, shoppingEstimate, STORE_NAMES } from "../lib/costing";
 import { addDays, dayName, today, weekDays, weekLabel, weekStart } from "../lib/dates";
-import { rand, uid } from "../lib/format";
+import { rand, randTotal, uid } from "../lib/format";
 import { cookMeal, isCooked, uncookMeal, weekNetting } from "../lib/kitchen";
 import { useApp, useNutrition, useSummaries } from "../lib/store";
 import { addMacros, ZERO } from "../lib/nutrition";
-import { kcal, MacroLine } from "./Nutrition";
+import { kcal } from "./Nutrition";
 import type { PlanEntry } from "../types";
 import { LAPTOP, useMedia } from "../lib/useMedia";
 import { RecipeShelf, WeekBoard } from "./WeekBoard";
@@ -127,16 +127,8 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
     const r = catalog.recipes.get(recipeId);
     const perMake = summaries.get(recipeId)?.perMake;
     if (perMake == null) return null;
-    return r?.servings ? `${rand(perMake / r.servings)} a serving` : `${rand(perMake)} a make`;
+    return r?.servings ? `${rand(perMake / r.servings)} a serving` : `${randTotal(perMake)} a make`;
   };
-  const dayMacros = (dayEntries: PlanEntry[]) =>
-    dayEntries.length > 0 && (
-      <div className="wk-macros">
-        <span>Per person</span>
-        <MacroLine m={dayEntries.reduce((acc, e) => addMacros(acc, serving(e.recipeId)), ZERO)} />
-      </div>
-    );
-
   let colour = 0;
   const head = (
       <div className="wk-head">
@@ -153,7 +145,6 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
               <Icon name="copy" /> Copy last week ({lastWeek.length})
             </button>
           )}
-          {entries.length > 0 && <ConfirmButton key={week} onConfirm={clearWeek}>Clear week</ConfirmButton>}
         </div>
       </div>
   );
@@ -166,6 +157,13 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
       </button>
       .</>}
     </p>
+  );
+  const clearButton = entries.length > 0 && (
+    <div className="wk-clear">
+      <ConfirmButton key={week} className="cb-delete" confirmLabel="Tap again to clear this week" onConfirm={clearWeek}>
+        <Icon name="trash" size={18} /> Clear week
+      </ConfirmButton>
+    </div>
   );
   const estimate = shoppingEstimate(list);
   const dinners = entries.filter((e) => e.slot === "dinner").length;
@@ -204,13 +202,13 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
             />
             {emptyNote}
             <div className="wk-total cb-lime">
-              <span className="wk-total-value">{rand(estimate)}</span>
+              <span className="wk-total-value">{randTotal(estimate)}</span>
               <p className="wk-total-text">
                 {list.items.length} {list.items.length === 1 ? "item" : "items"} at {STORE_NAMES[catalog.store ?? "woolworths"]} for{" "}
                 {dinners} {dinners === 1 ? "dinner" : "dinners"}
                 {otherMeals > 0 && `, and ${otherMeals} other ${otherMeals === 1 ? "meal" : "meals"}`}
                 <span className="wk-total-sub">
-                  Value of what you use {rand(weekValue)}
+                  Value of what you use {randTotal(weekValue)}
                   {plannedDays > 0 && ` · ${kcal(weekTotal.kcal / plannedDays)} per person, average day`}
                 </span>
               </p>
@@ -218,6 +216,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
                 Build shopping list
               </button>
             </div>
+            {clearButton}
           </div>
           <RecipeShelf onAdd={(id) => open.addToPlan(id)} />
         </div>
@@ -250,8 +249,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
                   <h2 className="wk-hero-name">{r.name}</h2>
                 </button>
                 <p className="wk-hero-meta">
-                  <span>{kcal(serving(r.id).kcal)} a serving</span>
-                  {perServing(r.id) && <span>{perServing(r.id)}</span>}
+                  <span>{kcal(serving(r.id).kcal)}{perServing(r.id) ? `, ${perServing(r.id)}` : " a serving"}</span>
                   {lead.batches !== 1 && <span>Making ×{lead.batches}</span>}
                 </p>
                 <div className="wk-hero-tools">
@@ -259,7 +257,6 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
                   <AddButton label={`Add a meal to ${dayName(t, "long")}`} onClick={() => open.addToPlan(null, t)} small />
                 </div>
                 {dayEntries.length > 1 && <ul className="wk-meals">{mealRows(dayEntries, lead)}</ul>}
-                {dayMacros(dayEntries)}
                 <span className={`wk-hero-dish${clashes(r.id, "var(--pink)") ? " has-ring" : ""}`} aria-hidden="true">
                   <Thumb recipe={r} />
                 </span>
@@ -308,7 +305,6 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
               {dayEntries.length > 1 && <ul className="wk-meals">{mealRows(dayEntries, lead)}</ul>}
               <div className="wk-tools">
                 <CookToggle cooked={cooked} name={r.name} onToggle={() => toggleCooked(lead)} />
-                {dayMacros(dayEntries)}
                 <AddButton label={`Add a meal to ${dayName(d, "long")}`} onClick={() => open.addToPlan(null, d)} small />
               </div>
             </li>
@@ -325,11 +321,11 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
         </div>
         <div>
           <span className="wk-summary-label">Shopping estimate · {STORE_NAMES[catalog.store ?? "woolworths"]}</span>
-          <span className="wk-summary-value">{rand(estimate)}</span>
+          <span className="wk-summary-value">{randTotal(estimate)}</span>
         </div>
         <div>
           <span className="wk-summary-label">Value of what you use</span>
-          <span className="wk-summary-value">{rand(weekValue)}</span>
+          <span className="wk-summary-value">{randTotal(weekValue)}</span>
         </div>
         {plannedDays > 0 && (
           <div>
@@ -341,6 +337,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
           <Icon name="cart" /> Shopping list
         </button>
       </div>
+      {clearButton}
         </>
       )}
 

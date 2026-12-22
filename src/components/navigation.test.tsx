@@ -32,11 +32,11 @@ test("switching weeks disarms the old confirmation", async () => {
   await act(async () => {
     for (const date of dates) app.actions.addToPlan({ id: date, recipeId: seed.recipes[0].id, date, slot: "lunch", batches: 1 });
   });
-  const clear = () => [...document.querySelectorAll("button")].find(b => b.textContent === "Clear week");
+  const clear = () => [...document.querySelectorAll("button")].find(b => b.textContent?.trim() === "Clear week");
   await act(async () => clear()!.click());
-  expect(document.body.textContent).toContain("Tap again to confirm");
+  expect(document.body.textContent).toContain("Tap again to clear this week");
   await show(dates[1]);
-  expect(document.body.textContent).not.toContain("Tap again to confirm");
+  expect(document.body.textContent).not.toContain("Tap again to clear this week");
   await act(async () => clear()!.click());
   expect(app.data.plan).toHaveLength(2);
 });

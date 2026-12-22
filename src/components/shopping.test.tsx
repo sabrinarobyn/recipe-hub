@@ -125,12 +125,12 @@ test("Recipe Detail rounds scaled quantities to full packs at each store", async
   const step = (direction: "Fewer" | "More") =>
     click(document.querySelector<HTMLButtonElement>(`.rc-for [aria-label="${direction} batches"]`)!);
   const fullPacks = () => [...document.querySelectorAll(".rc-store span.num")].map((el) => el.textContent);
-  const onePack = ["R 32.99 from scratch, in full packs", "R 34.99 from scratch, in full packs"];
-  const twoPacks = ["R 65.98 from scratch, in full packs", "R 69.98 from scratch, in full packs"];
+  const onePack = ["R33 from scratch, in full packs", "R35 from scratch, in full packs"];
+  const twoPacks = ["R66 from scratch, in full packs", "R70 from scratch, in full packs"];
 
   expect(fullPacks()).toEqual(onePack);
   await step("Fewer"); // 157.5 g
-  expect(document.querySelector(".rc-store.is-current strong")?.textContent).toBe("R 14.85");
+  expect(document.querySelector(".rc-store.is-current strong")?.textContent).toBe("R15");
   expect.soft(fullPacks()).toEqual(onePack);
   await step("More");
   await step("More"); // 472.5 g
@@ -147,11 +147,11 @@ test("scaled from-scratch costs use each store’s pack size and ignore Pantry s
   await click(document.querySelector<HTMLButtonElement>('.rc-for [aria-label="More batches"]')!);
   // 375 g needs two 350 g Woolworths packs but just one 400 g Checkers pack.
   const prices = () => [...document.querySelectorAll(".rc-store span.num")].map((el) => el.textContent);
-  expect(prices()).toEqual(["R 65.98 from scratch, in full packs", "R 34.99 from scratch, in full packs"]);
+  expect(prices()).toEqual(["R66 from scratch, in full packs", "R35 from scratch, in full packs"]);
   await act(async () => app.actions.updateCheckersPrice(productKey, null, week));
   expect(prices()[1]).toBe("– from scratch, in full packs");
   await act(async () => app.actions.updateCheckersPrice(productKey, 0, week));
-  expect(prices()[1]).toBe("R 0.00 from scratch, in full packs");
+  expect(prices()[1]).toBe("R0 from scratch, in full packs");
 });
 
 test("a missing Checkers price stays unknown across the plan, recipe and shopping list", async () => {
@@ -169,8 +169,8 @@ test("a missing Checkers price stays unknown across the plan, recipe and shoppin
   expect(summary[1].textContent).toBe("–");
   expect(summary[2].textContent).toBe("–");
   await act(async () => app.actions.updateCheckersPrice(productKey, 0, week));
-  expect(summary[1].textContent).toBe("R 0.00");
-  expect(document.querySelector(".sh-aisle-cost")?.textContent).toBe("R 0.00");
+  expect(summary[1].textContent).toBe("R0");
+  expect(document.querySelector(".sh-aisle-cost")?.textContent).toBe("R0");
   expect(document.querySelector(".rc-costs .is-current")!.textContent).toContain("Cheaper");
 });
 
@@ -219,7 +219,7 @@ test("extras remain usable after removing the last Planned Meal", async () => {
     app.actions.updateList(week, (list) => ({ ...list, extras: [{ id: "soap", text: "Soap", price: 20 }] }));
   });
   await act(async () => app.actions.removePlanEntries([meal.id]));
-  expect(document.querySelector(".sh-total strong")?.textContent).toBe("R 20.00");
+  expect(document.querySelector(".sh-total strong")?.textContent).toBe("R20");
   const soap = () => document.querySelector<HTMLButtonElement>(".sh-pill")!;
   expect(soap().textContent).toContain("Soap");
   await click(soap());
@@ -275,7 +275,7 @@ test("a missing Woolworths shelf price cannot win a shelf comparison, but the re
   expect(document.querySelector(".rc-costs")!.textContent).not.toContain("Cheaper");
   await act(async () => app.actions.setPriceBasis("regular"));
   expect(compare()).toContain("Cheapest of each");
-  expect(compare()).toContain("R 32.99");
+  expect(compare()).toContain("R33");
 });
 
 test("a missing Checkers pack size leaves pack count and cost blank in the CSV", async () => {
@@ -294,7 +294,7 @@ test("the full Checkers average excludes Recipes that need Woolworths fallback p
   const open = { notify: vi.fn(), goTo: vi.fn(), editRecipe: vi.fn(), recipe: vi.fn(), addToPlan: vi.fn(), changeMeal: vi.fn(), cook: vi.fn() };
   await act(async () => root.render(<AppDataProvider><RecipesView open={open} /></AppDataProvider>));
   // Of 65 costable bundled Recipes, 52 have a Checkers match for every Product.
-  expect(document.querySelector(".rl-lede")?.textContent).toContain("full Checkers prices R 129.41");
+  expect(document.querySelector(".rl-lede")?.textContent).toContain("full Checkers prices R129");
 });
 
 test("copied and CSV lists include missing and unresolved ingredients with quantity and recipe", async () => {

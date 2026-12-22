@@ -4,7 +4,7 @@ import { basketTotals, compareStores, shoppingEstimate, usageEstimate, STORE_NAM
 import { addDays, dayName, today, weekLabel } from "../lib/dates";
 import { LAPTOP, useMedia } from "../lib/useMedia";
 import { tickGot, untickGot, untickWeek, weekNetting } from "../lib/kitchen";
-import { packLabel, qty, rand, shortDate, uid } from "../lib/format";
+import { packLabel, qty, rand, randTotal, shortDate, uid } from "../lib/format";
 import { toCsv } from "../lib/csv";
 import { saveFile } from "../lib/storage";
 import { emptyList, seed, useApp } from "../lib/store";
@@ -87,7 +87,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
   const source = (item: LooseItem) => catalog.recipes.get(item.recipeId)?.name ?? item.recipeId;
 
   const asText = () => {
-    const lines = [`Shopping list, ${weekLabel(week)}, ${STORE_NAMES[store]} (${estimate == null ? "incomplete prices" : "estimate " + rand(estimate)})`, ""];
+    const lines = [`Shopping list, ${weekLabel(week)}, ${STORE_NAMES[store]} (${estimate == null ? "incomplete prices" : "estimate " + randTotal(estimate)})`, ""];
     for (const [section, items] of sections) {
       const buy = items.filter((i) => !i.coveredByPantry);
       if (!buy.length) continue;
@@ -191,7 +191,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
       <div className="sh-head">
         <h1>Shopping</h1>
         <p className="sh-total">
-          <strong className="num">{rand(estimate)}</strong>
+          <strong className="num">{randTotal(estimate)}</strong>
           <span>{remaining === 0 ? "All ticked off" : `${remaining} to go`}</span>
         </p>
       </div>
@@ -237,7 +237,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
             return (
               <section key={section} className="sh-aisle" style={{ background: blockColour(i) }} aria-label={section}>
                 <h2>{section}</h2>
-                <p className="sh-aisle-cost num">{rand(sectionCost)}</p>
+                <p className="sh-aisle-cost num">{randTotal(sectionCost)}</p>
                 <ul className="sh-pills">
                   {items.map((item) => {
                     const k = item.product.key;
@@ -265,7 +265,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
           })}
           <section className="sh-aisle" style={{ background: blockColour(sections.length) }} aria-label="Extras">
             <h2>Extras</h2>
-            {wl.extras.length > 0 && <p className="sh-aisle-cost num">{rand(totals.extraCost)}</p>}
+            {wl.extras.length > 0 && <p className="sh-aisle-cost num">{randTotal(totals.extraCost)}</p>}
             {wl.extras.length > 0 && (
               <ul className="sh-pills">
                 {wl.extras.map((x) => (
@@ -293,7 +293,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
             {hasMeals && (
               <div>
                 <dt>{toBuy.length} products, full packs</dt>
-                <dd>{rand(shoppingEstimate(list))}</dd>
+                <dd>{randTotal(shoppingEstimate(list))}</dd>
               </div>
             )}
             {fromPantry > 0 && (
@@ -307,32 +307,32 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
             {wl.extras.length > 0 && (
               <div>
                 <dt>Extras</dt>
-                <dd>{rand(totals.extraCost)}</dd>
+                <dd>{randTotal(totals.extraCost)}</dd>
               </div>
             )}
           </dl>
           <div className="receipt-total">
             <span>To spend</span>
-            <span>{rand(estimate)}</span>
+            <span>{randTotal(estimate)}</span>
           </div>
           {hasMeals ? (
             <>
               <p className="receipt-note">
-                {used != null && <>The recipes use about {rand(used)} of this. </>}Ticking a product adds it to your Pantry. Extras stay out.
+                {used != null && <>The recipes use about {randTotal(used)} of this. </>}Ticking a product adds it to your Pantry. Extras stay out.
               </p>
               <div className="compare">
                 <p className="compare-title">Same list at each store</p>
                 <dl>
                   <div className={store === "woolworths" ? "is-current" : ""}>
                     <dt>Woolworths</dt>
-                    <dd>{rand(totals.woolworths)}</dd>
+                    <dd>{randTotal(totals.woolworths)}</dd>
                   </div>
                   <div className={store === "checkers" ? "is-current" : ""}>
                     <dt>
                       Checkers
                       {notAtCheckers > 0 && <span className="compare-note"> ({notAtCheckers} at Woolworths price)</span>}
                     </dt>
-                    <dd>{rand(totals.checkers)}</dd>
+                    <dd>{randTotal(totals.checkers)}</dd>
                   </div>
                   {totals.split != null && (
                     <div className="compare-split">
@@ -340,7 +340,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
                         Cheapest of each
                         <span className="compare-note"> ({comparison.splitCheckers} from Checkers)</span>
                       </dt>
-                      <dd>{rand(totals.split)}</dd>
+                      <dd>{randTotal(totals.split)}</dd>
                     </div>
                   )}
                 </dl>
@@ -349,7 +349,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
                 )}
                 {totals.woolworths != null && totals.checkers != null && Math.abs(totals.woolworths - totals.checkers) >= 1 && (
                   <p className="compare-verdict">
-                    {totals.checkers < totals.woolworths ? "Checkers" : "Woolworths"} is {rand(Math.abs(totals.woolworths - totals.checkers))} cheaper for this list.
+                    {totals.checkers < totals.woolworths ? "Checkers" : "Woolworths"} is {randTotal(Math.abs(totals.woolworths - totals.checkers))} cheaper for this list.
                   </p>
                 )}
               </div>
@@ -617,7 +617,7 @@ function ShoppingBoard({
       <section key={section} className={`sh-block${twoUp ? " two-up" : ""}`} style={{ background: colour }} aria-label={section}>
         <div className="sh-block-head">
           <h2>{section}</h2>
-          <span className="num">{rand(cost)}</span>
+          <span className="num">{randTotal(cost)}</span>
         </div>
         <ul className="sh-rows">
           {items.map((item) => {
@@ -655,7 +655,7 @@ function ShoppingBoard({
     <div className="sh-board">
       <div className="sh-col sh-col-main">
         <div className="sh-progress cb-olive">
-          <span className="sh-progress-total num">{rand(estimate)}</span>
+          <span className="sh-progress-total num">{randTotal(estimate)}</span>
           <div className="sh-progress-text">
             <p>
               {remaining === 0 ? "All ticked off" : `${remaining} to go`}, {inTrolley} in the trolley
@@ -681,7 +681,7 @@ function ShoppingBoard({
         <section className="sh-block" style={{ background: SECTION_COLOURS[(right.length + 1) % SECTION_COLOURS.length] }} aria-label="Extras">
           <div className="sh-block-head">
             <h2>Extras</h2>
-            {extras.length > 0 && <span className="num">{rand(extraCost)}</span>}
+            {extras.length > 0 && <span className="num">{randTotal(extraCost)}</span>}
           </div>
           {extras.length > 0 && (
             <ul className="sh-rows">

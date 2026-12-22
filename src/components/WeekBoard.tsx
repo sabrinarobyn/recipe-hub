@@ -1,6 +1,6 @@
 import { useState, type DragEvent, type ReactNode } from "react";
 import { dayName } from "../lib/dates";
-import { rand } from "../lib/format";
+import { rand, randTotal } from "../lib/format";
 import { useApp, useNutrition, useSummaries } from "../lib/store";
 import type { PlanEntry, Slot } from "../types";
 import { SLOTS } from "./AddToPlan";
@@ -222,7 +222,7 @@ export function RecipeShelf({ onAdd }: { onAdd: (recipeId: string) => void }) {
         {shown.map((r) => {
           const n = nutrition.get(r.id);
           const perMake = summaries.get(r.id)?.perMake;
-          const cost = perMake == null ? null : r.servings ? `${rand(perMake / r.servings)} a serving` : `${rand(perMake)} a make`;
+          const cost = perMake == null ? null : r.servings ? `${rand(perMake / r.servings)} a serving` : `${randTotal(perMake)} a make`;
           return (
             <li
               key={r.id}

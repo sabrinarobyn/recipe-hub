@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import type { Open } from "../App";
-import { rand } from "../lib/format";
+import { randTotal } from "../lib/format";
 import { STORE_NAMES } from "../lib/costing";
 import { editState, seed, seedRecipeIds, useApp, useNutrition, useSummaries } from "../lib/store";
 import { kcal } from "./Nutrition";
-import { ConfirmButton, Icon } from "./ui";
+import { Icon } from "./ui";
 import { Thumb } from "./Photo";
 import { ReviewBadge, useReviews } from "./Reviews";
 import { byReviews } from "../lib/kitchen";
@@ -19,7 +19,7 @@ const CARD_COLOURS = ["var(--lime)", "var(--olive)", "var(--pink)", "var(--sand)
 type Sort = "name" | "cheap" | "dear" | "shop" | "kcal" | "protein" | "reviews";
 
 export function RecipesView({ open }: { open: Open }) {
-  const { catalog, data, actions, canEditBook, canAddRecipes, canEditRecipe } = useApp();
+  const { catalog, data, actions, canEditBook, canAddRecipes } = useApp();
   const summaries = useSummaries();
   const nutrition = useNutrition();
   const reviews = useReviews();
@@ -96,11 +96,6 @@ export function RecipesView({ open }: { open: Open }) {
   /** Built-in recipes that were removed, so they can be brought back. */
   const removed = useMemo(() => seed.recipes.filter((r) => data.recipeEdits[r.id] === null), [data.recipeEdits]);
 
-  const remove = (id: string, name: string) => {
-    actions.deleteRecipe(id);
-    open.notify(`Removed ${name}`);
-  };
-
   const avg = useMemo(() => {
     const prices = [...summaries.values()]
       .filter((summary) => summary.fallbacks === 0)
@@ -123,7 +118,7 @@ export function RecipesView({ open }: { open: Open }) {
           <span className="rl-meta">
             <span>{kcal((n.perServing ?? n.total).kcal)}</span>
             <ReviewBadge recipeId={r.id} />
-            <span className="num">{rand(s.perMake)}</span>
+            <span className="num">{randTotal(s.perMake)}</span>
           </span>
           <span className="rl-flags">
             {state && <span className={`badge badge-${state}`}>{state === "new" ? "Yours" : "Edited"}</span>}
@@ -139,16 +134,6 @@ export function RecipesView({ open }: { open: Open }) {
           <button className="rl-tool" onClick={() => open.addToPlan(r.id)} aria-label={`Add ${r.name} to the week`} title="Add to the week">
             <Icon name="plus" size={18} />
           </button>
-          {canEditRecipe(r.id) && (
-            <ConfirmButton
-              className="rl-tool row-remove"
-              confirmLabel="Remove?"
-              ariaLabel={`Remove ${r.name}`}
-              onConfirm={() => remove(r.id, r.name)}
-            >
-              <Icon name="trash" size={16} />
-            </ConfirmButton>
-          )}
         </span>
       </li>
     );
@@ -168,7 +153,7 @@ export function RecipesView({ open }: { open: Open }) {
       </div>
       <p className="rl-lede">
         {catalog.recipeList.length} recipes. Average cost per make for recipes with full {STORE_NAMES[catalog.store ?? "woolworths"]} prices{" "}
-        <strong className="num">{rand(avg)}</strong>.
+        <strong className="num">{randTotal(avg)}</strong>.
       </p>
 
       <div className="rl-filters">

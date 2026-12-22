@@ -78,7 +78,6 @@
   --font-serif: "EB Garamond", Garamond, Georgia, serif;
   --font-hand: var(--font-display);
   --font-body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
   --step--1: 0.8125rem;
   --step-0: 0.9375rem;
@@ -137,7 +136,8 @@ button {
   outline-offset: 2px;
 }
 .num {
-  font-family: var(--font-mono);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   font-variant-numeric: tabular-nums;
 }
 .muted {
@@ -245,7 +245,8 @@ button {
   color: var(--accent-ink);
 }
 .tab-count {
-  font-family: var(--font-mono);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   font-size: 0.7rem;
   min-width: 18px;
   height: 18px;
@@ -594,7 +595,8 @@ select.input {
   color: var(--accent-ink);
 }
 .chip-count {
-  font-family: var(--font-mono);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   font-size: 0.7rem;
   opacity: 0.7;
 }
@@ -1317,7 +1319,8 @@ select.input {
   cursor: pointer;
 }
 .day-btn .day-num {
-  font-family: var(--font-mono);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   font-size: var(--step-0);
   color: var(--ink);
 }
@@ -1376,7 +1379,8 @@ select.input {
 .stepper-value {
   min-width: 44px;
   text-align: center;
-  font-family: var(--font-mono);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   font-weight: 500;
 }
 .pick-list {
@@ -1430,7 +1434,8 @@ select.input {
   padding: 20px 18px 22px;
   background: var(--paper);
   color: var(--paper-ink);
-  font-family: var(--font-mono);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
   border: 1px solid var(--line);
   border-bottom: 0;
@@ -1658,7 +1663,8 @@ select.input {
 }
 .copy-area {
   min-height: 260px;
-  font-family: var(--font-mono);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   font-size: 0.8rem;
 }
 @media (max-width: 860px) {
@@ -1739,13 +1745,15 @@ select.input {
 }
 .money-input > span {
   color: var(--muted);
-  font-family: var(--font-mono);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
 }
 .money-input .input {
   border: 0;
   background: none;
   padding: 6px 8px 6px 4px;
-  font-family: var(--font-mono);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
 }
 .money-input:focus-within {
   outline: 2px solid var(--accent);
@@ -1913,7 +1921,8 @@ select.input {
 }
 .qty-field .input {
   width: 96px;
-  font-family: var(--font-mono);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
 }
 .unit {
   color: var(--muted);
@@ -2317,7 +2326,8 @@ div.card-photo {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 10px;
-  font-family: var(--font-mono);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
   font-variant-numeric: tabular-nums;
   font-size: 0.78rem;
   color: var(--muted);
@@ -2450,7 +2460,8 @@ div.card-photo {
   gap: 10px;
 }
 .nutrition-fields .input {
-  font-family: var(--font-mono);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---------- store comparison ---------- */

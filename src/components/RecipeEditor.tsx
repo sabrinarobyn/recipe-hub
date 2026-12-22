@@ -468,7 +468,7 @@ export function RecipeEditor({
         <span>{preview.nutrition.perServing ? "a serving" : "in all"}</span>
       </span>
       <p className="re-totals-note">
-        {rand(preview.cost.perMake)} to make, {rand(preview.cost.shop)} buying every pack from scratch.
+        {randTotal(preview.cost.perMake)} to make, {randTotal(preview.cost.shop)} buying every pack from scratch.
       </p>
     </section>
   );
