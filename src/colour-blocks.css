@@ -4589,3 +4589,34 @@ button.cb-row {
     align-self: start;
   }
 }
+
+/* ---------- Status in words (rule 7: no coloured badges) ----------
+   Flags and badges ("On promo", "Substitute", "Edited") are plain words in the
+   text colour, a little bolder, never a coloured chip. */
+.flag,
+.badge,
+.flag-warn,
+.flag-promo,
+.flag-good,
+.flag-bad,
+.badge-new,
+.badge-edited,
+.badge-match-same,
+.badge-match-similar {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  vertical-align: baseline;
+}
+.rl-flags {
+  gap: 0 12px;
+}
+.rl-flags .flag {
+  margin-left: 0;
+}
