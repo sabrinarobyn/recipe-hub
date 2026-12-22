@@ -296,3 +296,23 @@ test("the full Checkers average excludes Recipes that need Woolworths fallback p
   // Of 65 costable bundled Recipes, 52 have a Checkers match for every Product.
   expect(document.querySelector(".rl-lede")?.textContent).toContain("full Checkers prices R129");
 });
+
+test("copied and CSV lists include missing and unresolved ingredients with quantity and recipe", async () => {
+  const chutney = seed.recipes.find((item) => item.id === "tree-tomato-tamarillo-chutney")!;
+  const problem = { id: "unmatched", kind: "product" as const, text: "2 chillies, chopped", note: "Chillies" };
+  await act(async () => {
+    app.actions.saveRecipe({ ...chutney, lines: [...chutney.lines, problem] });
+    app.actions.addToPlan({ ...meal, recipeId: chutney.id });
+  });
+  await click([...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Copy list")!);
+  const copied = document.querySelector<HTMLTextAreaElement>("#list-text")!.value;
+  await click(document.querySelector<HTMLButtonElement>('.sh [aria-label="Close"]')!);
+  const rows = await exportedList();
+  for (const [section, text] of [["Not at Woolworths", "10–12 ripe tamarillos"], ["Not costed yet", problem.text]]) {
+    expect(copied).toContain(section.toUpperCase());
+    expect(copied).toContain(`${text} — ${chutney.name}`);
+    expect(rows).toContainEqual(expect.objectContaining({
+      Section: section, Needed: text, For: chutney.name, Packs: "", "Pack price (R)": "", "Cost (R)": "",
+    }));
+  }
+});

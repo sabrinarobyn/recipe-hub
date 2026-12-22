@@ -74,3 +74,31 @@ test("a new recipe needs a name", async () => {
   expect(onSaved).not.toHaveBeenCalled();
   expect(document.querySelector("[role=alert]")?.textContent).toMatch(/name/);
 });
+
+test("a reserved name gets a readable ID and survives browser storage", async () => {
+  await mount(null);
+  await type(document.querySelector("#recipe-name")!, "Prototype");
+  await click("Add recipe");
+  const saved = onSaved.mock.calls[0][0] as Recipe;
+  expect(saved.id).not.toBe("prototype");
+  const { loadLocal } = await import("../lib/storage");
+  expect(loadLocal()?.recipeEdits[saved.id]?.name).toBe("Prototype");
+});
+
+test("closing the picker preserves the editor and switching to a recipe resets the amount", async () => {
+  const first = recipe.lines.find((l) => l.kind === "product")!;
+  await mount({ ...recipe, lines: [{ ...first, qty: 500 }] });
+  await click(/^Change /);
+  const picker = document.querySelector<HTMLInputElement>('[role="combobox"]')!;
+  await act(async () => picker.focus());
+  expect(picker.getAttribute("aria-expanded")).toBe("true");
+  const escaped = vi.fn();
+  document.addEventListener("keydown", escaped);
+  await act(async () => { picker.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+  document.removeEventListener("keydown", escaped);
+  expect(escaped).not.toHaveBeenCalled();
+  expect(picker.getAttribute("aria-expanded")).toBe("false");
+  await click("It’s another recipe");
+  await click("Save recipe");
+  expect(onSaved.mock.calls[0][0].lines[0]).toMatchObject({ kind: "recipe", qty: 1 });
+});

@@ -21,40 +21,59 @@ function mergeItems<T>(
   return [...current.values()];
 }
 
-// Pantry actions remove events and append new ones. A re-cooked meal reuses
-// its IDs, but its deductions must follow any intervening corrections.
-function mergeHistory(before: Personal["pantry"], localData: Personal, remoteData: Personal, plan: Personal["plan"]) {
-  const local = localData.pantry;
-  const remote = remoteData.pantry;
-  const removed = new Set(before.map((event) => event.id));
-  let kept = 0;
-  for (const event of before) {
-    if (event.id === local[kept]?.id && stableStringify(event) === stableStringify(local[kept])) {
-      removed.delete(event.id);
-      kept++;
-    }
+// A Cooked meal is one action even when it uses several Products. Replacing
+// the action in place also handles a change from a marker to real deductions.
+function pantryActions(history: Personal["pantry"]) {
+  const actions = new Map<string, Personal["pantry"]>();
+  for (const event of history) {
+    const id = event.kind === "cooked" ? `meal:${event.meal}` : `event:${event.id}`;
+    const action = actions.get(id);
+    if (action) action.push(event);
+    else actions.set(id, [event]);
   }
-  // A second tick for the same purchase is already represented. Moving
-  // it to the end would apply it again after any intervening Correction.
-  const purchased = new Set(remote.filter((event) => event.kind === "got").map(byId));
-  const appended = local.slice(kept).filter((event) =>
-    event.kind !== "got" || !purchased.has(event.id) || removed.has(event.id));
-  for (const event of appended) removed.add(event.id);
+  return actions;
+}
 
-  // Scale from the Plan that produced each deduction. Preserve the event's
-  // original position relative to Corrections and its historical Recipe amounts.
+function mergeHistory(before: Personal["pantry"], localData: Personal, remoteData: Personal, plan: Personal["plan"]) {
+  // Scale from the Plan that produced each deduction. Keep historical Recipe
+  // amounts when the other device edited only the number of batches.
   const batches = new Map(plan.map((meal) => [meal.id, meal.batches]));
-  function rescale(events: Personal["pantry"], source: Personal) {
+  function rescale(source: Personal) {
     const original = new Map(source.plan.map((meal) => [meal.id, meal.batches]));
-    return events.map((event) => {
+    return source.pantry.map((event) => {
       if (event.kind !== "cooked" || !("amount" in event)) return event;
       const from = original.get(event.meal);
       const to = batches.get(event.meal);
       return from && to && from !== to ? { ...event, amount: event.amount * (to / from) } : event;
     });
   }
-  const retained = remote.filter((event) => !removed.has(event.id));
-  return [...rescale(retained, remoteData), ...rescale(appended, localData)];
+
+  const local = [...pantryActions(localData.pantry)];
+  const edits = pantryActions(rescale(localData));
+  const current = pantryActions(rescale(remoteData));
+  let kept = 0;
+  for (const [id, prior] of pantryActions(before)) {
+    const next = local[kept];
+    if (next?.[0] !== id) {
+      current.delete(id);
+      continue;
+    }
+    if (stableStringify(prior) !== stableStringify(next[1])) {
+      // A resized meal keeps its date and position. A true undo followed
+      // by a fresh purchase or cooking action belongs at the end instead.
+      if (prior[0].kind !== "cooked" || prior[0].at !== next[1][0].at) {
+        current.delete(id);
+        continue;
+      }
+      if (current.has(id)) current.set(id, edits.get(id)!);
+    }
+    kept++;
+  }
+  for (const [id] of local.slice(kept)) {
+    // Concurrent ticks for the same purchase or meal are one action.
+    if (!current.has(id)) current.set(id, edits.get(id)!);
+  }
+  return [...current.values()].flat();
 }
 
 const byId = (item: { id: string }) => item.id;

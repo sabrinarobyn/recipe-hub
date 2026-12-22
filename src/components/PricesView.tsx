@@ -175,22 +175,23 @@ export function PricesView({ open }: { open: Open }) {
     const checkersFrom = (
       row: Record<string, string>, values: ReturnType<typeof numbers>, prev: StoreOffer | null | undefined,
     ): StoreOffer | null | undefined => {
-      if (!("Checkers price (R)" in row) && !("Checkers product" in row)) return prev;
+      const columns = Object.keys(row).filter((column) => column.startsWith("Checkers "));
+      if (!columns.length || (!prev && !columns.some(column => row[column]))) return prev;
       const name = row["Checkers product"]?.trim() ?? prev?.name ?? "";
       const match = (["same", "similar", "none"] as const).find((m) => m === row["Checkers match"]?.trim().toLowerCase());
-      const price = values.checkers ?? null;
-      if (!name && price == null) return prev ?? null;
+      // A missing column leaves the value alone. A blank numeric cell clears it.
+      const price = "Checkers price (R)" in row ? values.checkers ?? null : prev?.price ?? null;
       const next: StoreOffer = {
         name,
-        packSize: values.checkersPack ?? null,
+        packSize: "Checkers pack size" in row ? values.checkersPack ?? null : prev?.packSize ?? null,
         price,
-        regular: values.checkersRegular ?? null,
+        regular: "Checkers regular (R)" in row ? values.checkersRegular ?? null : prev?.regular ?? null,
         link: row["Checkers link"] ?? prev?.link ?? "",
-        match: match ?? (price == null ? "none" : "similar"),
+        match: match ?? prev?.match ?? (price == null ? "none" : "similar"),
         note: row["Checkers note"] ?? prev?.note ?? "",
         updated: prev?.updated ?? date,
       };
-      if (prev && prev.price === next.price && prev.regular === next.regular) return { ...next, updated: prev.updated };
+      if (prev && prev.price === next.price && prev.regular === next.regular && prev.packSize === next.packSize) return { ...next, updated: prev.updated };
       return { ...next, updated: date };
     };
     for (const row of rows) {
@@ -202,6 +203,13 @@ export function PricesView({ open }: { open: Open }) {
         continue;
       }
       const existing = catalog.products.get(key);
+      // Recipes and pantry history store quantities in the original unit.
+      // Reject the entire row, including a pack size supplied in a different unit.
+      if ((existing && row.Unit && row.Unit !== existing.unit) ||
+          (row["Checkers match"] && !/^(same|similar|none)$/i.test(row["Checkers match"]))) {
+        skipped++;
+        continue;
+      }
       const todayPrice = "Shelf price (R)" in row ? values.shelf : values.today;
       const regular = values.regular;
       let next: Product;
@@ -210,10 +218,9 @@ export function PricesView({ open }: { open: Open }) {
           ...existing,
           name: row["Product"] || existing.name,
           section: row["Section"] || existing.section,
-          packSize: values.pack ?? existing.packSize,
-          unit: row["Unit"] || existing.unit,
-          today: todayPrice ?? existing.today,
-          regular: regular ?? existing.regular,
+          packSize: "Pack size" in row ? values.pack ?? null : existing.packSize,
+          today: "Shelf price (R)" in row || "Today's price (R)" in row ? todayPrice ?? null : existing.today,
+          regular: "Regular price (R)" in row ? regular ?? null : existing.regular,
           link: row["Link"] ?? existing.link,
           note: row["Note"] ?? existing.note,
           checkers: checkersFrom(row, values, existing.checkers),
@@ -317,6 +324,12 @@ export function PricesView({ open }: { open: Open }) {
         {edited > 0 && <>. {edited} changed here since</>}.{" "}
         {!canEditBook && "Only people who can edit change prices."}
       </p>
+      {canEditBook && (
+        <p className="pr-note">
+          In a CSV, omit columns to keep their values. Blank price or pack size cells clear those values.
+          Rows that change an existing product’s unit are skipped.
+        </p>
+      )}
       {!wide && (
         <div className="pr-file">
           {download}
@@ -561,6 +574,8 @@ function checkersCell(p: Product, basis: "today" | "regular"): ReactNode {
 
 function ProductRow({ product: p, onOpen }: { product: Product; onOpen?: (p: Product) => void }) {
   const { catalog } = useApp();
+  const c = offerFor(p, "checkers", catalog.basis);
+  const w = priceOf(p, catalog.basis);
   return (
     <Row
       picture={<ProductPicture name={p.name} />}
@@ -570,11 +585,17 @@ function ProductRow({ product: p, onOpen }: { product: Product; onOpen?: (p: Pro
         <span className="pr-pair">
           <span>
             <small>Woolworths</small>
-            <strong className="num">{rand(priceOf(p, catalog.basis))}</strong>
+            <strong className="num">{rand(w)}</strong>
+            <small>{packLabel(p.packSize, p.unit)}</small>
+            <small>{unitPrice(p, w)}</small>
           </span>
           <span>
             <small>Checkers</small>
             <strong className="num">{checkersCell(p, catalog.basis)}</strong>
+            {!c.fallback && <>
+              <small>{packLabel(c.packSize, p.unit)}</small>
+              <small>{unitPrice({ ...p, packSize: c.packSize }, c.price)}</small>
+            </>}
           </span>
         </span>
       }
@@ -596,7 +617,7 @@ function ProductTable({ products, onOpen, usage }: { products: Product[]; onOpen
             Woolworths
           </th>
           <th scope="col" className="num">
-            Checkers
+            Checkers for same size
           </th>
           <th scope="col">Difference</th>
           <th scope="col">
@@ -608,7 +629,8 @@ function ProductTable({ products, onOpen, usage }: { products: Product[]; onOpen
         {products.map((p) => {
           const w = priceOf(p, catalog.basis);
           const c = checkersForPack(p, catalog.basis);
-          const diff = w != null && c != null ? w - c : null;
+          const offer = offerFor(p, "checkers", catalog.basis);
+          const diff = w != null && c != null ? Math.round(w * 100) - Math.round(c * 100) : null;
           const state = editState(data.productEdits, seedProductKeys, p.key);
           const used = usage.get(p.key)?.size ?? 0;
           const facts = [promoFact(p), state === "new" ? "Added by you" : state === "edited" ? "Changed by you" : null, used ? null : "Not in any recipe"].filter(Boolean);
@@ -638,9 +660,12 @@ function ProductTable({ products, onOpen, usage }: { products: Product[]; onOpen
                 <strong>{rand(w)}</strong>
               </td>
               <td className="num">
-                <strong>{checkersCell(p, catalog.basis)}</strong>
+                <strong>{offer.fallback ? checkersCell(p, catalog.basis) : rand(c)}</strong>
+                {!offer.fallback && offer.price != null && (c == null || offer.packSize !== p.packSize) && (
+                  <div><small>{rand(offer.price)} for {packLabel(offer.packSize, p.unit) || "unknown size"}</small></div>
+                )}
               </td>
-              <td>{diff == null ? "–" : Math.abs(diff) < 0.5 ? "Same price" : `${randTotal(Math.abs(diff))} less at ${diff > 0 ? "Checkers" : "Woolworths"}`}</td>
+              <td>{diff == null ? "–" : diff === 0 ? "Same price" : `${rand(Math.abs(diff) / 100)} less at ${diff > 0 ? "Checkers" : "Woolworths"}`}</td>
               <td className="pr-change">
                 {onOpen && (
                   <button type="button" className="pr-change-btn" onClick={() => onOpen(p)} aria-label={`Change ${p.name}`}>
@@ -915,7 +940,8 @@ export function ProductEditor({
             <div className="cb-field">
               <label htmlFor="product-unit">Measured in</label>
               <div className="cb-input">
-                <input id="product-unit" list="unit-options" value={draft.unit} onChange={(e) => set({ unit: e.target.value.trim() })} />
+                <input id="product-unit" list={isNew ? "unit-options" : undefined} value={draft.unit}
+                  readOnly={!isNew} onChange={isNew ? (e) => set({ unit: e.target.value.trim() }) : undefined} />
               </div>
               <datalist id="unit-options">
                 {UNITS.map((u) => (
@@ -932,7 +958,8 @@ export function ProductEditor({
               </div>
             )}
             <p className="pe-hint pe-wide">
-              Recipes use this unit. A 500 g pack is 500 and g; a 6-pack of eggs is 6 and ea.
+              {isNew ? "Recipes use this unit. Enter 500 and g for 500 g, or 6 and ea for six eggs."
+                : "Recipes and pantry quantities use this unit. Add a new product to use a different unit."}
             </p>
             <div className="pe-wide">
               {text("product-note", "Note", draft.note, (v) => set({ note: v }), { placeholder: "e.g. 1 onion taken as 150 g" })}

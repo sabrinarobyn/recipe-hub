@@ -160,7 +160,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
   );
   const clearButton = entries.length > 0 && (
     <div className="wk-clear">
-      <ConfirmButton className="cb-delete" confirmLabel="Tap again to clear this week" onConfirm={clearWeek}>
+      <ConfirmButton key={week} className="cb-delete" confirmLabel="Tap again to clear this week" onConfirm={clearWeek}>
         <Icon name="trash" size={18} /> Clear week
       </ConfirmButton>
     </div>

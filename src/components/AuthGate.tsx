@@ -32,15 +32,22 @@ export function AuthGate({ children }: { children: (account: Account | null) => 
     if (!supabaseConfigured) return;
     let cancelled = false;
     let unsub = () => {};
-    const check = async () => {
+    let generation = 0;
+    const check = async (userId?: string | null) => {
+      const request = ++generation;
+      if (userId === null) return setState({ kind: "signed-out" });
+      if (userId) {
+        // A repeated SIGNED_IN for this session must not tear down open drafts.
+        setState((s) => s.kind === "in" && s.account.userId === userId ? s : { kind: "loading" });
+      }
       try {
         const account = await currentAccount();
-        if (cancelled) return;
-        if (!account) return setState({ kind: "signed-out" });
+        if (cancelled || request !== generation) return;
+        if (!account || (userId && account.userId !== userId)) return setState({ kind: "signed-out" });
         if (!account.role) return setState({ kind: "removed", account });
         setState((s) => (s.kind === "in" && s.account?.userId === account.userId && s.account.role === account.role ? s : { kind: "in", account }));
       } catch {
-        if (!cancelled) setState({ kind: "error" });
+        if (!cancelled && request === generation) setState({ kind: "error" });
       }
     };
     check();

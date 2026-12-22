@@ -79,6 +79,13 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
     setExtraPrice(null);
   };
 
+  // These are still shopping needs even though no pack or price is available.
+  const unpriced = [
+    { title: "Not at Woolworths", hint: "Buy these somewhere else.", items: list.missing },
+    { title: "Not costed yet", hint: "These lines have no product or amount. Edit the recipe to fix them.", items: list.problems },
+  ];
+  const source = (item: LooseItem) => catalog.recipes.get(item.recipeId)?.name ?? item.recipeId;
+
   const asText = () => {
     const lines = [`Shopping list, ${weekLabel(week)}, ${STORE_NAMES[store]} (${estimate == null ? "incomplete prices" : "estimate " + randTotal(estimate)})`, ""];
     for (const [section, items] of sections) {
@@ -91,6 +98,12 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
     if (wl.extras.length) {
       lines.push("EXTRAS");
       for (const x of wl.extras) lines.push(`☐ ${x.text}${x.price != null ? `  ${rand(x.price)}` : ""}`);
+      lines.push("");
+    }
+    for (const { title, items } of unpriced) {
+      if (!items.length) continue;
+      lines.push(title.toUpperCase());
+      for (const item of items) lines.push(`☐ ${item.text} — ${source(item)}`);
       lines.push("");
     }
     const basics = uniqueTexts(list.basics);
@@ -121,6 +134,14 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
       For: [...new Set(i.uses.map((u) => catalog.recipes.get(u.recipeId)?.name))].join("; "),
     }));
     for (const x of wl.extras) rows.push({ Section: "Extras", Store: "", Product: x.text, Needed: "", Packs: 1, "Pack price (R)": "", "Cost (R)": x.price?.toFixed(2) ?? "", For: "" });
+    for (const { title, items } of unpriced) {
+      for (const item of items) {
+        rows.push({
+          Section: title, Store: "", Product: looseLabel(item), Needed: item.text,
+          Packs: null, "Pack price (R)": "", "Cost (R)": "", For: source(item),
+        });
+      }
+    }
     const ok = await saveFile(`shopping-list-${week}.csv`, toCsv(rows), "text/csv");
     if (!ok) open.notify("Downloads aren't available here. Use Copy list instead.");
   };
@@ -467,8 +488,7 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
       </div>
 
       <LooseSection title="Check the pantry" hint="Basics the recipes don't cost, like salt and pepper." items={list.basics} open={open} />
-      <LooseSection title="Not at Woolworths" hint="Buy these somewhere else." items={list.missing} open={open} warn />
-      <LooseSection title="Not costed yet" hint="These lines have no product or amount. Edit the recipe to fix them." items={list.problems} open={open} warn />
+      {unpriced.map((section) => <LooseSection key={section.title} {...section} open={open} warn />)}
 
       {showText && (
         <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setShowText(null)}>
@@ -493,8 +513,12 @@ export function ShoppingListView({ open, week, setWeek }: { open: Open; week: st
 /** Aisles take the block colours in turn, so neighbouring blocks never match. */
 const SECTION_COLOURS = ["var(--lime)", "var(--pink)", "var(--sky)", "var(--sand)"];
 
+function looseLabel(item: LooseItem): string {
+  return item.note && item.note.length < 30 ? item.note : item.text;
+}
+
 function uniqueTexts(items: LooseItem[]): string[] {
-  return [...new Set(items.map((i) => (i.note && i.note.length < 30 ? i.note : i.text)))];
+  return [...new Set(items.map(looseLabel))];
 }
 
 function LooseSection({ title, hint, items, open, warn }: { title: string; hint: string; items: LooseItem[]; open: Open; warn?: boolean }) {
@@ -502,7 +526,7 @@ function LooseSection({ title, hint, items, open, warn }: { title: string; hint:
   if (!items.length) return null;
   const grouped = new Map<string, Set<string>>();
   for (const i of items) {
-    const label = i.note && i.note.length < 30 ? i.note : i.text;
+    const label = looseLabel(i);
     const set = grouped.get(label) ?? new Set();
     set.add(i.recipeId);
     grouped.set(label, set);

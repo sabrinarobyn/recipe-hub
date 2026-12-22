@@ -6,6 +6,7 @@ type Fields = Record<string, unknown>;
 const record = (v: unknown): v is Fields => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown): v is string => typeof v === "string";
 const id = (v: unknown): v is string => text(v) && !!v.trim() && !["__proto__", "constructor", "prototype"].includes(v);
+export { id as validId };
 const amount = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
 const optionalAmount = (v: unknown) => v === null || amount(v);
 const size = (v: unknown) => v === null || (amount(v) && v !== 0);

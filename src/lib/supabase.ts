@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Book, RemoteStore } from "./storage";
 import { personalStore } from "./personal";
-import { memberKey, stableStringify } from "./storage";
+import { memberKey, mergeLocalBook, stableStringify } from "./storage";
 import type { Profile } from "./profiles";
 import type { Review, ReviewPhoto } from "./kitchen";
 import { authorsFromRecords, editsFromRecords, recordChanges, type RecipeAuthors, type RecipeEdits, type RecipeRecord } from "./recipeRecords";
@@ -86,10 +86,10 @@ export async function currentAccount(): Promise<Account | null> {
   return { email: user.email, role: row?.role ?? null, userId: user.id };
 }
 
-export async function onAuthChange(cb: () => void): Promise<() => void> {
+export async function onAuthChange(cb: (userId: string | null) => void): Promise<() => void> {
   const sb = await getClient();
-  const { data } = sb.auth.onAuthStateChange((event) => {
-    if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") cb();
+  const { data } = sb.auth.onAuthStateChange((event, session) => {
+    if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") cb(session?.user.id ?? null);
   });
   return () => data.subscription.unsubscribe();
 }
@@ -356,44 +356,43 @@ export async function connectSupabase(account: Account, client?: SupabaseClient)
   const written: Record<string, string> = {};
   const queue: Record<string, Promise<void>> = {};
 
-  /** Save unless unchanged; one write at a time per row. */
-  function write(name: string, json: string, run: () => PromiseLike<{ error: unknown }>): Promise<void> {
-    if (written[name] === json) return Promise.resolve();
-    written[name] = json;
-    const next = (queue[name] ?? Promise.resolve()).then(async () => {
-      const { error } = await run();
-      if (error) throw error;
-    });
-    queue[name] = next.catch(() => {
-      delete written[name];
-    });
-    return next;
-  }
-
-  function saveCatalog(body: Record<string, unknown>) {
-    catalog = body;
-    return write("catalog", stableStringify(body), () =>
-      sb.from("book_parts").upsert({ part: "catalog", body, updated_at: new Date().toISOString(), updated_by: account.userId }),
-    );
+  let version: string | null = null;
+  async function saveCatalog(body: Record<string, unknown>) {
+    const json = stableStringify(body);
+    if (written.catalog === json) return;
+    const expected = version;
+    const updated_at = new Date(Math.max(Date.now(), expected ? Date.parse(expected) + 1 : 0)).toISOString();
+    const values = { body, updated_at, updated_by: account.userId };
+    const result = expected === null
+      ? await sb.from("book_parts").insert({ part: "catalog", ...values }).select("part")
+      : await sb.from("book_parts").update(values).eq("part", "catalog").eq("updated_at", expected).select("part");
+    if (result.error) throw result.error;
+    if (!result.data?.length) throw new Error("The catalogue changed. Reload to retry your edits.");
+    if (version === expected) {
+      version = updated_at;
+      catalog = body;
+      written.catalog = json;
+    }
   }
 
   /** Save only the Recipes that changed; one write at a time. */
-  function saveRecipes(edits: RecipeEdits): Promise<void> {
-    const before = stored;
-    const changes = recordChanges(before, edits, originalRecipes);
-    if (!changes.save.length && !changes.remove.length) return Promise.resolve();
-    stored = edits;
-    for (const r of changes.save) if (r.added) authors = { ...authors, [r.id]: account.userId };
-    const next = recipeQueue.then(() => writeRecipeRecords(sb, account.userId, changes));
-    recipeQueue = next.catch(() => {
-      // Forget these Recipes were saved, so the next save tries them again.
-      const retry = { ...stored };
-      for (const id of [...changes.save.map((r) => r.id), ...changes.remove]) {
-        if (id in before) retry[id] = before[id];
-        else delete retry[id];
+  function saveRecipes(b: Book, base?: Book): Promise<void> {
+    const next = recipeQueue.then(async () => {
+      const edits = base ? mergeLocalBook(base, b, book()).recipeEdits : b.recipeEdits;
+      const before = stored;
+      const changes = recordChanges(before, edits, originalRecipes);
+      if (!changes.save.length && !changes.remove.length) return;
+      // A realtime update for another Recipe must never publish an unconfirmed edit.
+      await writeRecipeRecords(sb, account.userId, changes);
+      const confirmed = { ...stored };
+      for (const r of changes.save) {
+        confirmed[r.id] = edits[r.id];
+        if (r.added) authors = { ...authors, [r.id]: account.userId };
       }
-      stored = retry;
+      for (const id of changes.remove) delete confirmed[id];
+      stored = confirmed;
     });
+    recipeQueue = next.catch(() => {});
     return next;
   }
 
@@ -424,14 +423,15 @@ export async function connectSupabase(account: Account, client?: SupabaseClient)
     isOwner: account.role === "admin",
     async loadBook() {
       const [parts, records, products] = await Promise.all([
-        sb.from("book_parts").select("body").eq("part", "catalog").maybeSingle(),
+        sb.from("book_parts").select("body, updated_at").eq("part", "catalog").maybeSingle(),
         loadRecipeRecords(sb),
         loadAddedProducts(sb),
       ]);
       added = products;
       if (parts.error) throw parts.error;
-      if (!parts.data && !records.length) return null;
+      if (!parts.data && !records.length && !Object.keys(added).length) return null;
       if (parts.data) {
+        version = parts.data.updated_at;
         catalog = parts.data.body as Record<string, unknown>;
         written.catalog = stableStringify(catalog);
       }
@@ -439,15 +439,32 @@ export async function connectSupabase(account: Account, client?: SupabaseClient)
       authors = authorsFromRecords(records);
       return book();
     },
-    async saveBook(b) {
-      await Promise.all([canEdit ? saveCatalog(catalogBody(b, added)) : saveAddedProducts(b), saveRecipes(b.recipeEdits)]);
+    prepareReplacement(b) {
+      // Capture these as explicit changes before journaling, including on reload.
+      const productEdits = { ...b.productEdits };
+      for (const key of Object.keys(added)) if (!(key in productEdits)) productEdits[key] = null;
+      return { ...b, productEdits };
+    },
+    async saveBook(b, before) {
+      // An absent key is a reset only if this editor actually removed it.
+      const current = book();
+      const next = before ? mergeLocalBook(before, b, current) : b;
+      const catalogChanged = !before ||
+        stableStringify(catalogBody(current, added)) !== stableStringify(catalogBody(next, added));
+      if (catalogChanged) {
+        if (canEdit) await saveCatalog(catalogBody(next, added));
+        else await saveAddedProducts(next);
+      }
+      // A realtime event may have arrived during the catalogue write.
+      await saveRecipes(b, before);
     },
     onBook(cb) {
       const channel = sb
         .channel("book")
         .on("postgres_changes", { event: "*", schema: "public", table: "book_parts" }, (payload) => {
-          const row = payload.new as { part?: string; body?: Record<string, unknown> };
+          const row = payload.new as { part?: string; body?: Record<string, unknown>; updated_at: string };
           if (row?.part !== "catalog" || !row.body) return;
+          version = row.updated_at;
           const json = stableStringify(row.body);
           // Unchanged means it's our own write coming back.
           if (written.catalog === json) return;

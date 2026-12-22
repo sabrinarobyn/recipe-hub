@@ -7,6 +7,7 @@ import { recipeNutrition } from "./nutrition";
 import { buildPantry, canEditRecipe as memberCanEditRecipe, canSetMainPhoto as memberCanSetMainPhoto, removePlannedMeals, removeRecipeFromPlan, type PantryEvent } from "./kitchen";
 import { connectRemote, hasClaude, emptyUserData, loadLocal, mergeLocalBook, memberKey, pickBook, pickPersonal, replaceLocalBook, saveLocal as persistLocal, type Book, type Personal, type RemoteStore } from "./storage";
 import { mergePersonal } from "./personal";
+import { bookChanges } from "./bookChanges";
 import { pendingPersonal } from "./pendingPersonal";
 import { connectSupabase, type Account } from "./supabase";
 import { loadLocalPhotos, replaceLocalPhotos, restoreLocalPhotos, saveLocalPhoto, type Photos } from "./photos";
@@ -70,7 +71,7 @@ function useAppDataInternal(account: Account | null) {
     persistLocal(next, part, cacheOwner.current), []);
   const [data, setData] = useState<UserData>(() => cached ?? emptyUserData());
   const [sync, setSync] = useState<SyncState>({ book: "connecting", personal: "browser" });
-  const [canEditBook, setCanEditBook] = useState(true);
+  const [canEditBook, setCanEditBook] = useState(!account && !hasClaude());
   /** Any Member may add Recipes and change their own (Supabase); elsewhere only those who edit the book. */
   const [canAddRecipes, setCanAddRecipes] = useState(false);
   /** Recipe id → its Author's user id. */
@@ -79,7 +80,10 @@ function useAppDataInternal(account: Account | null) {
   const remote = useRef<RemoteStore | null>(null);
   const personalRemote = useRef(false);
   const changed = useRef<{ book: boolean; personal: boolean }>({ book: false, personal: false });
-  /** A book edit is waiting to be saved: ignore incoming copies until it is. */
+  const [journal] = useState(bookChanges);
+  const bookBase = useRef(pickBook(data));
+  const bookHead = useRef(pickBook(data));
+  /** Includes the interval between sending a change and receiving its acknowledgement. */
   const bookDirty = useRef(false);
   const canEditRef = useRef(true);
   canEditRef.current = canEditBook;
@@ -112,7 +116,11 @@ function useAppDataInternal(account: Account | null) {
   }, [pending]);
 
   const applyBook = useCallback(({ recipeAuthors, ...book }: Book) => {
-    if (recipeAuthors) setAuthors(recipeAuthors);
+    if (recipeAuthors) {
+      authorsRef.current = recipeAuthors;
+      setAuthors(recipeAuthors);
+    }
+    bookHead.current = book;
     setData((d) => {
       const next = { ...d, ...book };
       saveLocal(next, "book");
@@ -147,14 +155,15 @@ function useAppDataInternal(account: Account | null) {
       const store = conn.store;
       cacheOwner.current = store.memberKey ?? "guest";
       pending.connect(store.memberKey);
-      setCanEditBook(store.canEditBook);
-      setCanAddRecipes(Boolean(store.canAddRecipes));
+
       let [book, personal, sharedPhotos] = await Promise.all([store.loadBook(), store.loadPersonal(), store.loadPhotos()]);
+      if (cancelled) return;
       const savedPersonal = personal != null;
 
       // First run of the shared book: the owner moves in what they already have.
       if (!book && store.isOwner) {
         const legacy = await store.loadLegacy();
+        if (cancelled) return;
         const source = legacy.data ?? latest.current;
         book = pickBook(source);
         personal = personal ?? (legacy.data ? pickPersonal(legacy.data) : null);
@@ -165,7 +174,12 @@ function useAppDataInternal(account: Account | null) {
       if (cancelled) return;
       remote.current = store;
 
-      if (!changed.current.book) applyBook(book ?? { productEdits: {}, recipeEdits: {}, categories: [] });
+      const initialBook = book ?? { productEdits: {}, recipeEdits: {}, categories: [] };
+      bookBase.current = initialBook;
+      const recovered = store.canEditBook || store.canAddRecipes
+        ? journal.connect(store.memberKey, initialBook) : initialBook;
+      if (recovered !== initialBook) changed.current.book = bookDirty.current = true;
+      applyBook({ ...recovered, recipeAuthors: initialBook.recipeAuthors });
       const ownCache = loadLocal(cacheOwner.current);
       const base = personal ?? pickPersonal(ownCache ?? initial.current);
       synced.current = base;
@@ -189,13 +203,13 @@ function useAppDataInternal(account: Account | null) {
       if (cancelled) return;
       setPhotos(sharedPhotos);
       setSync({ book: "live", personal: personalRemote.current ? "account" : "browser" });
-      // Book edits made while connecting haven't been saved anywhere yet.
-      if (changed.current.book && store.canEditBook) await store.saveBook(pickBook(latest.current));
-      bookDirty.current = false;
-
+      setCanEditBook(store.canEditBook);
+      setCanAddRecipes(Boolean(store.canAddRecipes));
       unsubs.push(
-        store.onBook((b) => {
-          if (!bookDirty.current) applyBook(b);
+        store.onBook((incoming) => {
+          const next = bookDirty.current ? mergeLocalBook(bookBase.current, bookHead.current, incoming) : incoming;
+          bookBase.current = incoming;
+          applyBook({ ...next, recipeAuthors: incoming.recipeAuthors });
         }),
         store.onPhotos((p) => {
           setPhotos(p);
@@ -206,9 +220,10 @@ function useAppDataInternal(account: Account | null) {
     return () => {
       cancelled = true;
       window.clearTimeout(timer.current);
+      remote.current = null;
       unsubs.forEach((u) => u());
     };
-  }, [applyBook, account, pending, savePersonal, saveLocal]);
+  }, [applyBook, account, journal, pending, savePersonal, saveLocal]);
 
   const blocked = useCallback(() => {
     notifier.current(account
@@ -219,12 +234,12 @@ function useAppDataInternal(account: Account | null) {
   /** Whether the signed-in Member may edit this Recipe; without accounts, whoever edits the book. */
   const canEditRecipe = useCallback(
     (id: string) =>
-      account ? memberCanEditRecipe(account, { authorId: authorsRef.current[id] ?? null }) : canEditRef.current,
+      account ? canAddRef.current && memberCanEditRecipe(account, { authorId: authorsRef.current[id] ?? null }) : canEditRef.current,
     [account],
   );
   const canSetMainPhoto = useCallback(
     (id: string) =>
-      account ? memberCanSetMainPhoto(account, { authorId: authorsRef.current[id] ?? null }) : canEditRef.current,
+      account ? canAddRef.current && memberCanSetMainPhoto(account, { authorId: authorsRef.current[id] ?? null }) : canEditRef.current,
     [account],
   );
 
@@ -236,9 +251,9 @@ function useAppDataInternal(account: Account | null) {
 
   const setPhoto = useCallback(
     async (recipeId: string, dataUrl: string | null) => {
-      if (!canSetMainPhoto(recipeId)) return blocked();
       // A Recipe just added has no record yet: its Main Photo waits until it's saved.
       if (remote.current && bookDirty.current) await waitForBook();
+      if (!canSetMainPhoto(recipeId)) return blocked();
       setPhotos((p) => {
         const next = { ...p };
         if (dataUrl) next[recipeId] = dataUrl;
@@ -334,13 +349,31 @@ function useAppDataInternal(account: Account | null) {
         }
       }
       if (!canAddRef.current || !changed.current.book) return;
+      // Serialize saves, even when a second debounce fires during a slow write.
+      const previous = bookSave.current;
+      await previous.catch(() => {});
+      if (bookSave.current !== previous || !changed.current.book || remote.current !== store) return;
       changed.current.book = false;
       const waiters = bookSaveWaiters.current.splice(0);
+      const sent = bookHead.current;
+      const before = bookBase.current;
+      const acknowledge = journal.sending();
       try {
-        const saving = store.saveBook(pickBook(d));
+        const saving = store.saveBook(sent, before);
         bookSave.current = saving;
         await saving;
-        if (bookSave.current === saving) bookDirty.current = changed.current.book;
+        bookBase.current = mergeLocalBook(before, sent, bookBase.current);
+        bookDirty.current = changed.current.book;
+        acknowledge();
+        if (changed.current.book) journal.remember(bookBase.current, bookHead.current);
+        if (account) {
+          const additions = Object.keys(sent.recipeEdits).filter((id) =>
+            sent.recipeEdits[id] && !(id in before.recipeEdits) && !seedRecipeIds.has(id));
+          if (additions.length) {
+            authorsRef.current = { ...authorsRef.current, ...Object.fromEntries(additions.map(id => [id, account.userId])) };
+            setAuthors(authorsRef.current);
+          }
+        }
         setSync((s) => ({ ...s, book: "live" }));
         for (const resolve of waiters) resolve(true);
       } catch {
@@ -349,20 +382,28 @@ function useAppDataInternal(account: Account | null) {
         for (const resolve of waiters) resolve(false);
       }
     }, 700);
-  }, [data, pending, savePersonal, saveLocal, sync.book]);
+  }, [account, data, journal, pending, savePersonal, saveLocal, sync.book]);
 
   const update = useCallback(
     /** `allowed` lets a Member who can't edit the book change what's theirs (their Recipes, new Products). */
     (fn: (d: UserData) => UserData, kind: Kind = "personal", allowed = canEditRef.current) => {
       if (kind !== "personal" && !allowed) return blocked();
       if (kind !== "personal") {
+        if (remote.current) {
+          // Persist the intent before the editor closes, even if the user reloads immediately.
+          const next = pickBook(fn({ ...latest.current, ...bookHead.current }));
+          if (!journal.remember(bookBase.current, next)) {
+            notifier.current("Couldn’t keep a pending copy. Leave this page open until the book syncs.");
+          }
+          bookHead.current = next;
+        }
         changed.current.book = true;
         bookDirty.current = true;
       }
       if (kind !== "book") changed.current.personal = true;
       setData((d) => fn(d));
     },
-    [blocked],
+    [blocked, journal],
   );
 
   const replaceAll = useCallback(
@@ -370,7 +411,8 @@ function useAppDataInternal(account: Account | null) {
       // People who can't edit the book only replace their own plan and lists.
       if (!canEditRef.current) return update((d) => ({ ...d, ...pickPersonal(next) }), "personal");
       replacingAll.current = true;
-      update(() => next, "both");
+      const book = remote.current?.prepareReplacement?.(pickBook(next)) ?? pickBook(next);
+      update(() => ({ ...next, ...book }), "both");
     },
     [update],
   );
@@ -384,7 +426,12 @@ function useAppDataInternal(account: Account | null) {
         update((d) => ({ ...d, settings: { ...d.settings, priceBasis } })),
       setStore: (store: StoreId) => update((d) => ({ ...d, settings: { ...d.settings, store } })),
       /** Editors change any Product; any Member can add a new one (while writing a Recipe). */
-      saveProduct: (p: Product, previousKey?: string) =>
+      saveProduct: (p: Product, previousKey?: string) => {
+        const original = buildCatalog(latest.current).products.get(p.key);
+        if (original && original.unit !== p.unit) {
+          notifier.current("Keep this product’s unit or add a separate product.");
+          return;
+        }
         update(
           (d) => {
             const productEdits = { ...d.productEdits, [p.key]: p };
@@ -393,7 +440,8 @@ function useAppDataInternal(account: Account | null) {
           },
           "book",
           canEditRef.current || (canAddRef.current && !previousKey && !buildCatalog(latest.current).products.has(p.key)),
-        ),
+        );
+      },
       updatePrice: (key: string, field: "today" | "regular", value: number | null, date: string) =>
         update((d) => {
           const current = buildCatalog(d).products.get(key);
@@ -424,7 +472,6 @@ function useAppDataInternal(account: Account | null) {
       /** Saves a Recipe its Member may edit, or adds a new one with the signed-in Member as its Author. */
       saveRecipe: (r: Recipe) => {
         const isNew = !(r.id in latest.current.recipeEdits) && !seedRecipeIds.has(r.id);
-        if (isNew && canAddRef.current && account) setAuthors((a) => ({ ...a, [r.id]: account.userId }));
         update(
           (d) => ({ ...d, recipeEdits: { ...d.recipeEdits, [r.id]: r } }),
           "book",
@@ -502,7 +549,8 @@ function useAppDataInternal(account: Account | null) {
           if (images) setPhotos(images);
           return;
         }
-        update((d) => ({ ...d, ...book }), "book");
+        const replacement = remote.current.prepareReplacement?.(book) ?? book;
+        update((d) => ({ ...d, ...replacement }), "book");
         await waitForBook();
         if (images) await replacePhotos(images);
       },

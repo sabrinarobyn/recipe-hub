@@ -21,3 +21,11 @@ describe("guessQty", () => {
     expect(guessQty("Salt", "ea")).toBeNull();
   });
 });
+
+it.each([
+  ["1/2 kg potatoes", "g", 500], [".5 kg potatoes", "g", 500],
+  ["1/2 cup milk", "ml", 125], ["1 1/2 cups milk", "ml", 375],
+  ["1/0 cup", "ml", null], ["1/2/3 kg", "g", null], ["1-2 kg", "g", null],
+] as const)("reads the full quantity in %s", (text, unit, expected) => {
+  expect(guessQty(text, unit)).toBe(expected);
+});
