@@ -67,7 +67,19 @@ export function RecipeEditor({
 
   const set = (patch: Partial<Recipe>) => setDraft((d) => ({ ...d, ...patch }));
   const setLine = (id: string, patch: Partial<IngredientLine>) =>
-    setDraft((d) => ({ ...d, lines: d.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
+    setDraft((d) => ({ ...d, lines: d.lines.map((line) => {
+      if (line.id !== id) return line;
+      if (patch.kind && line.kind !== patch.kind) {
+        // A quantity is meaningful only in the units of its current ingredient.
+        return { id, text: line.text, note: line.note, kind: patch.kind, qty: patch.kind === "recipe" ? 1 : null };
+      }
+      return { ...line, ...patch };
+    }) }));
+  const pickProduct = (line: IngredientLine, product: Product) => {
+    const previous = line.productKey && catalog.products.get(line.productKey);
+    const qty = previous && previous.unit !== product.unit ? null : line.qty ?? guessQty(line.text, product.unit);
+    setLine(line.id, { productKey: product.key, qty });
+  };
   const removeLine = (id: string) => {
     setDraft((d) => ({ ...d, lines: d.lines.filter((l) => l.id !== id) }));
     setOpenLine(null);
@@ -316,7 +328,7 @@ export function RecipeEditor({
                     popularity={popularity}
                     value={line.productKey}
                     initialQuery={line.text}
-                    onPick={(p) => setLine(line.id, { productKey: p.key, qty: line.qty ?? guessQty(line.text, p.unit) })}
+                    onPick={(p) => pickProduct(line, p)}
                     onCreate={() => setCreatingFor(line.id)}
                   />
                   <div className="re-amount">
@@ -553,7 +565,7 @@ export function RecipeEditor({
           notify={() => {}}
           onCreated={(p) => {
             const line = draft.lines.find((l) => l.id === creatingFor);
-            setLine(creatingFor, { productKey: p.key, qty: line?.qty ?? guessQty(line?.text ?? "", p.unit) });
+            if (line) pickProduct(line, p);
           }}
         />
       )}
@@ -630,7 +642,12 @@ function ProductPicker({
             onPick(matches[0]);
             inputRef.current?.blur();
           }
-          if (e.key === "Escape") inputRef.current?.blur();
+          if (e.key === "Escape" && isOpen) {
+            e.preventDefault();
+            e.stopPropagation();
+            setQuery(null);
+            inputRef.current?.blur();
+          }
         }}
       />
       {isOpen && (

@@ -117,7 +117,7 @@ export function NutritionBlock({ n }: { n: RecipeNutrition }) {
         ))}
       </dl>
       <p>
-        {n.servings && n.servings > 1 ? `Makes ${n.servings}, ${kcal(n.total.kcal)} in all. ` : ""}
+        {n.servings && n.servings !== 1 ? `Makes ${n.servings}, ${kcal(n.total.kcal)} in all. ` : ""}
         An estimate from typical values, not the labels. Change a product’s numbers on Prices for exact figures.
         {notCounted.length > 0 && <> Not counted: {notCounted.join(", ")}.</>}
       </p>

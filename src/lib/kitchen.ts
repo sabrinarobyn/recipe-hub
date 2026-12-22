@@ -200,16 +200,22 @@ export const cookedId = (mealId: string, productKey: string) => `cooked:${mealId
 /**
  * Mark a Planned Meal Cooked: takes out each Product its Recipe uses, scaled by
  * its batches and expanded through sub-recipes the way the Shopping List is.
- * Marking it again replaces the earlier Cooked.
+ * Resizing keeps the original cooking date and position. Later stocktakes
+ * still override the deduction, even if both happened on the same date.
  */
 export function cookMeal(history: readonly PantryEvent[], meal: PlanEntry, catalog: Catalog, at: string): PantryEvent[] {
   const used = new Map<string, number>();
   for (const n of expandRecipe(meal.recipeId, meal.batches, catalog).needs) used.set(n.productKey, (used.get(n.productKey) ?? 0) + n.qty);
-  if (!used.size) {
-    return [...uncookMeal(history, meal.id), { kind: "cooked", marker: true, id: `cooked-meal:${meal.id}`, at, meal: meal.id }];
-  }
-  const cooked: CookedEvent[] = [...used].map(([productKey, amount]) => ({ kind: "cooked", id: cookedId(meal.id, productKey), at, productKey, amount, meal: meal.id }));
-  return [...uncookMeal(history, meal.id), ...cooked];
+  const index = history.findIndex((event) => event.kind === "cooked" && event.meal === meal.id);
+  const cookedAt = history[index]?.at ?? at;
+  const cooked: PantryEvent[] = [...used].map(([productKey, amount]) => ({
+    kind: "cooked", id: cookedId(meal.id, productKey), at: cookedAt, productKey, amount, meal: meal.id,
+  }));
+  if (!cooked.length) cooked.push({ kind: "cooked", marker: true, id: `cooked-meal:${meal.id}`, at: cookedAt, meal: meal.id });
+  if (index < 0) return [...history, ...cooked];
+  const next = uncookMeal(history, meal.id);
+  next.splice(index, 0, ...cooked);
+  return next;
 }
 
 /** Un-mark a Planned Meal Cooked: puts back exactly what marking it took out. */

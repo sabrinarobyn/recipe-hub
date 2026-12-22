@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { packsFor } from "../lib/costing";
 import { AppDataProvider, seed, useApp } from "../lib/store";
 import { emptyUserData, loadLocal } from "../lib/storage";
 import { SettingsModal } from "./SettingsModal";
@@ -12,8 +13,8 @@ const notify = vi.fn();
 const meal = { id: "meal", recipeId: seed.recipes[0].id, date: "2026-12-14", slot: "dinner", batches: 1 } as const;
 function Screen({ mode }: { mode: string }) {
   app = useApp();
-  if (mode === "product")
-    return <ProductEditor product={app.catalog.products.get("artichokes")!} notify={notify} onClose={() => {}} usedIn={1} />;
+  if (mode === "product" || mode === "marrows")
+    return <ProductEditor product={app.catalog.products.get(mode === "marrows" ? "baby_marrows" : "artichokes")!} notify={notify} onClose={() => {}} usedIn={1} />;
   if (mode === "csv") return <PricesView open={{ notify, goTo: vi.fn(), editRecipe: vi.fn(), recipe: vi.fn(), addToPlan: vi.fn(), changeMeal: vi.fn(), cook: vi.fn() }} />;
   return <SettingsModal onClose={() => {}} notify={notify} />;
 }
@@ -181,4 +182,56 @@ test("control: a quoted decimal comma imports intact", async () => {
   await mount("csv");
   await select("#price-import", 'Key,Shelf price (R)\nartichokes,"29,95"');
   expect(app.catalog.products.get("artichokes")?.today).toBe(29.95);
+});
+
+test("a Checkers price patch preserves regular prices and pack counts", async () => {
+  const p = seed.products.find(p => p.key === "baby_marrows")!;
+  const product = { ...p, checkers: { ...p.checkers!, regular: 42 } };
+  localStorage.setItem("recipe-hub:v1", JSON.stringify({ ...emptyUserData(), productEdits: { baby_marrows: product } }));
+  await mount("csv");
+  await select("#price-import", "Key,Checkers price (R)\nbaby_marrows,36");
+  const updated = app.catalog.products.get("baby_marrows")!;
+  expect(updated.checkers).toMatchObject({ price: 36, regular: 42, packSize: 400, match: "same" });
+  expect(packsFor(315, updated.checkers!.packSize!)).toBe(1);
+  expect(updated.regular).toBe(p.regular);
+});
+
+test("an explicitly blank price clears only that column", async () => {
+  await mount("csv");
+  await select("#price-import", "Key,Checkers price (R)\nbaby_marrows,");
+  expect(app.catalog.products.get("baby_marrows")!.checkers).toMatchObject({ price: null, packSize: 400, match: "same" });
+});
+
+test.each(["csv", "marrows"])("existing recipe and pantry quantities keep their unit after a %s edit", async mode => {
+  await mount(mode);
+  const before = app.catalog.products.get("baby_marrows")!;
+  await act(async () => app.actions.updatePantry(() => [
+    { kind: "added", productKey: before.key, id: "stock", amount: 200, at: "2026-12-20" },
+  ]));
+  if (mode === "csv") {
+    await select("#price-import", "Key,Unit,Pack size\nbaby_marrows,kg,0.35");
+    expect(notify).toHaveBeenCalledWith("Updated 0 products, added 0, skipped 1 row.");
+  } else {
+    const input = document.querySelector<HTMLInputElement>("#product-unit")!;
+    expect(input.readOnly).toBe(true);
+    await click("Save");
+  }
+  const product = app.catalog.products.get(before.key)!;
+  expect(product).toMatchObject({ unit: "g", packSize: 350, checkers: { packSize: 400 } });
+  expect(app.data.pantry).toMatchObject([{ productKey: before.key, amount: 200 }]);
+  const line = app.catalog.recipes.get("5-veg-mince-freezer-base")!.lines.find(line => line.productKey === before.key)!;
+  expect(line.qty).toBe(315);
+  expect(packsFor(line.qty!, product.packSize!)).toBe(1);
+});
+
+test("the price comparison pairs equivalent amounts and shows the actual Checkers pack", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  await mount("csv");
+  const row = [...document.querySelectorAll(".pr-table tr")].find(r => r.textContent?.includes("Baby Marrows 350 g"))!;
+  const cells = [...row.querySelectorAll("td")].map(cell => cell.textContent?.replace(/\s/g, " "));
+  expect(cells[1]).toBe("350 g");
+  expect(cells[2]).toBe("R 32.99");
+  expect(cells[3]).toContain("R 30.62");
+  expect(cells[3]).toContain("R 34.99 for 400 g");
+  expect(cells[4]).toBe("R 2.37 less at Checkers");
 });

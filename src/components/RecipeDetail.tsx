@@ -4,7 +4,7 @@ import type { Open } from "../App";
 import { buildShoppingList, lineCost, offerFor, shoppingEstimate, STORE_NAMES, usageEstimate } from "../lib/costing";
 import { qty, rand, randTotal, slugify, uid } from "../lib/format";
 import { editState, seedRecipeIds, useApp, useNutrition } from "../lib/store";
-import { productMacros } from "../lib/nutrition";
+import { productMacros, scaleMacros } from "../lib/nutrition";
 import { NutritionBlock } from "./Nutrition";
 import type { IngredientLine } from "../types";
 import { BatchStepper, Icon, Modal } from "./ui";
@@ -14,7 +14,14 @@ import { MemberChip } from "./Profiles";
 import { formatStars, ReviewsSection, useReviews } from "./Reviews";
 import { kcal } from "./Nutrition";
 
-export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; onClose: () => void }) {
+type DetailProps = { id: string; open: Open; onClose: () => void };
+
+export function RecipeDetail(props: DetailProps) {
+  // Following a subrecipe link starts a fresh review and batch scale.
+  return <RecipePage key={props.id} {...props} />;
+}
+
+function RecipePage({ id, open, onClose }: DetailProps) {
   const { catalog, data, actions, photos, canEditRecipe, canSetMainPhoto, authorOf, account } = useApp();
   const canEdit = canEditRecipe(id);
   const author = authorOf(id);
@@ -171,7 +178,11 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
         </div>
 
         <CostBlock costs={costs} store={store} scale={scale} />
-        <NutritionBlock n={n} />
+        <NutritionBlock n={{
+          ...n,
+          total: scaleMacros(n.total, scale),
+          servings: n.servings && n.servings * scale,
+        }} />
 
         {canSetMainPhoto(id) && (
           <section className="cb-block rc-photo" aria-label="Photo">

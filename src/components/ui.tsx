@@ -183,7 +183,7 @@ export function NumberField({
   const commit = () => {
     const t = text.trim().replace(",", ".");
     const n = t === "" ? null : Number(t);
-    if (n != null && (Number.isNaN(n) || n < 0)) {
+    if (n != null && (!Number.isFinite(n) || n < 0)) {
       setText(value == null ? "" : String(value));
       return;
     }
