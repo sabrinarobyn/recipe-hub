@@ -3,7 +3,6 @@ import type { Open } from "../App";
 import { clashes } from "../lib/drawings";
 import { suggestRecipes, type Suggestion } from "../lib/kitchen";
 import { useApp, usePantry } from "../lib/store";
-import type { Catalog } from "../lib/costing";
 import { Button, Empty, RoundButton } from "./blocks";
 import { Dish } from "./Photo";
 import { Modal } from "./ui";
@@ -39,29 +38,11 @@ export function PantrySuggestions({ open }: { open: Open; week?: string }) {
   );
 }
 
-/** Short name for a Product in a sentence: without its pack size ("Baby Spinach 200 g" → "baby spinach"). */
-export function shortName(name: string): string {
-  const trimmed = name
-    .replace(/\s+\(?\d[\d.,]*\s*(g|kg|ml|l|pk|s|pack|punnet|x\s*\d+.*)?\)?$/i, "")
-    .replace(/\s+\d+\s*x\s*\d.*$/i, "")
-    .trim();
-  return (trimmed || name).toLowerCase();
-}
-
-function listOf(names: string[], max = 3): string {
-  const shown = names.slice(0, max);
-  const more = names.length - shown.length;
-  const parts = more > 0 ? [...shown, `${more} more`] : shown;
-  if (parts.length <= 1) return parts.join("");
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-}
-
-function sentences(s: Suggestion, catalog: Catalog): { uses: string; buy: string | null } {
-  const name = (key: string) => shortName(catalog.products.get(key)?.name ?? key);
-  return {
-    uses: `Uses your ${listOf(s.uses.map((u) => name(u.productKey)))}.`,
-    buy: s.buy.length ? `Buy ${listOf(s.buy.map(name))}.` : null,
-  };
+/** One short line: how many of the recipe's products you have at home, e.g. "4 of 6 at home". */
+export function atHome(s: Suggestion): string {
+  const have = new Set(s.uses.map((u) => u.productKey));
+  const all = new Set([...have, ...s.buy]);
+  return `${have.size} of ${all.size} at home`;
 }
 
 /** Cook with what you've got: recipes that use what's in the Pantry, best match first. */
@@ -115,7 +96,6 @@ export function CookList({ open }: { open: Open }) {
         const order = [...COLOURS.slice(start), ...COLOURS.slice(0, start)];
         const bg = order.find((c) => c !== prev && !clashes(r.id, c)) ?? order.find((c) => c !== prev)!;
         prev = bg;
-        const { uses, buy } = sentences(s, catalog);
         return (
           <li key={r.id} className="cook-item" style={{ background: bg }}>
             <button className="cook-dish" onClick={() => open.recipe(r.id)} aria-label={`See ${r.name}`}>
@@ -127,8 +107,7 @@ export function CookList({ open }: { open: Open }) {
                   {r.name}
                 </button>
               </h2>
-              <p>{uses}</p>
-              {buy && <p>{buy}</p>}
+              <p>{atHome(s)}</p>
             </div>
             <RoundButton icon="plus" label={`Plan ${r.name}`} onClick={() => open.addToPlan(r.id)} />
           </li>

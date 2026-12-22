@@ -55,7 +55,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
   <div className="rc-stats">
     <div className="rc-stat" style={{ background: "var(--sky)" }}>
       <span>Cost · {STORE_NAMES[store]}</span>
-      <strong>{rand(used)}</strong>
+      <strong>{randTotal(used)}</strong>
     </div>
     <div className="rc-stat" style={{ background: "var(--lime)" }}>
       <span>{n.perServing ? "A serving" : "Whole recipe"}</span>
@@ -130,7 +130,7 @@ export function RecipeDetail({ id, open, onClose }: { id: string; open: Open; on
         <p className="rc-total">
           <span>Whole recipe{scale !== 1 ? ` ×${fmtServings(scale)}` : ""}</span>
           <span className="num">
-            {Math.round(scaled(n.total.kcal))} kcal · {rand(used)}
+            {Math.round(scaled(n.total.kcal))} kcal · {randTotal(used)}
           </span>
         </p>
         {wide && (
@@ -334,14 +334,14 @@ function CostBlock({ costs, store, scale }: { costs: Costs; store: "woolworths" 
                   {st === store && ", your store"}
                   {cheaper && <span className="rc-cheaper">Cheaper</span>}
                 </span>
-                <strong className="num">{rand(v.used)}</strong>
+                <strong className="num">{randTotal(v.used)}</strong>
               </span>
               {v.used != null && (
                 <span className="pr-bar" aria-hidden="true">
                   <span style={{ width: `${Math.max(4, (v.used / max) * 100)}%` }} />
                 </span>
               )}
-              <span className="num rc-scratch">{rand(v.shop)} from scratch, in full packs</span>
+              <span className="num rc-scratch">{randTotal(v.shop)} from scratch, in full packs</span>
             </li>
           );
         })}

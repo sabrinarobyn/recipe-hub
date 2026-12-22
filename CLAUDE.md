@@ -1,3 +1,7 @@
+## Design rules
+
+Every interface change follows `docs/DESIGN-RULES.md`. Copy its "Check before opening a pull request" checklist into each pull request, ticked, with screenshots at 390 and 1280px.
+
 ## Agent skills
 
 ### Issue tracker

@@ -140,6 +140,8 @@
   flex-direction: column;
   align-items: flex-start;
   color: var(--navy);
+  /* Names size to the column, so they wrap only between words. */
+  container-type: inline-size;
 }
 .wb-dinner.cb-olive {
   color: var(--white);
@@ -190,9 +192,10 @@
   background: none;
   color: inherit;
   text-align: left;
-  font: 600 clamp(17px, 1.6vw, 22.5px) / 1.04 var(--font-display);
-  overflow-wrap: anywhere;
-  hyphens: auto;
+  font: 600 clamp(14px, 1.6vw, 22.5px) / 1.04 var(--font-display);
+  font-size: clamp(14px, 17cqi, 22.5px);
+  overflow-wrap: normal;
+  hyphens: manual;
   cursor: pointer;
 }
 .wb-name.wb-ask {
@@ -278,7 +281,7 @@
   font-weight: 600;
 }
 .wb-line-name {
-  overflow-wrap: anywhere;
+  overflow-wrap: normal;
 }
 .wb-line.is-cooked .wb-line-name {
   text-decoration: line-through;
@@ -597,18 +600,20 @@
     font-weight: 600;
   }
   .rl-feature .rl-name {
-    max-width: 55%;
-    font-size: clamp(36px, 3.6vw, 48px);
+    /* The drawing sits in the right half, so the title keeps the left half to itself. */
+    max-width: 50%;
+    font-size: clamp(32px, 3vw, 44px);
     line-height: 1.04;
+    overflow-wrap: normal;
   }
   .rl-feature .rl-meta {
     font-size: 17px;
   }
   .rl-feature .rl-dish {
-    right: 0;
-    top: 60px;
+    right: -30px;
+    top: auto;
     bottom: -60px;
-    width: auto;
+    width: 48%;
     height: auto;
     aspect-ratio: 1;
     border-width: 18px;
@@ -625,9 +630,9 @@
     grid-column: auto;
   }
   .rl-upnext.solo .rl-feature .rl-dish {
-    top: 30px;
     right: 6%;
     bottom: -90px;
+    width: min(40%, 460px);
   }
 }
 
