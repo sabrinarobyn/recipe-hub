@@ -5,18 +5,30 @@ import { STORE_NAMES } from "../lib/costing";
 import { editState, seed, seedRecipeIds, useApp, useNutrition, useSummaries } from "../lib/store";
 import { kcal } from "./Nutrition";
 import { Icon } from "./ui";
-import { Thumb } from "./Photo";
-import { ReviewBadge, useReviews } from "./Reviews";
+import { Dish } from "./Photo";
+import { formatStars, useReviews } from "./Reviews";
 import { byReviews } from "../lib/kitchen";
-import { addDays, today } from "../lib/dates";
+import { addDays, dayName, today } from "../lib/dates";
 import { LAPTOP, useMedia } from "../lib/useMedia";
 import type { Recipe } from "../types";
-import { clashes } from "../lib/drawings";
+import { Button, Empty, RoundButton } from "./blocks";
 
-/** Recipe cards take the block colours in turn: two columns, so a cycle of five keeps neighbours apart. */
-const CARD_COLOURS = ["var(--lime)", "var(--olive)", "var(--pink)", "var(--sand)", "var(--sky)"];
+/** Category blocks take these in turn, so blocks that touch never share a colour. */
+const BLOCK_COLOURS = ["cb-pink", "cb-lime", "cb-sky", "cb-sand"];
 
 type Sort = "name" | "cheap" | "dear" | "shop" | "kcal" | "protein" | "reviews";
+
+const SORTS: { id: Sort; label: string; order: string }[] = [
+  { id: "name", label: "A to Z", order: "A to Z" },
+  { id: "cheap", label: "Cheapest first", order: "cheapest first" },
+  { id: "dear", label: "Dearest first", order: "dearest first" },
+  { id: "shop", label: "Cheapest to shop for from scratch", order: "cheapest to shop for from scratch" },
+  { id: "kcal", label: "Fewest calories first", order: "fewest calories first" },
+  { id: "protein", label: "Most protein first", order: "most protein first" },
+  { id: "reviews", label: "Best reviewed first", order: "best reviewed first" },
+];
+
+const plural = (n: number) => `${n} ${n === 1 ? "recipe" : "recipes"}`;
 
 export function RecipesView({ open }: { open: Open }) {
   const { catalog, data, actions, canEditBook, canAddRecipes } = useApp();
@@ -28,23 +40,21 @@ export function RecipesView({ open }: { open: Open }) {
   const [sort, setSort] = useState<Sort>("name");
   const wide = useMedia(LAPTOP);
 
-  /** On laptop, tonight's dinner comes first and large, with the next two planned dinners beside it. */
+  /** On laptop: the next three planned dinners this week, from tonight on. */
   const upNext = useMemo(() => {
     const t = today();
     const end = addDays(t, 6);
     const dinners = data.plan
-      .filter((e) => e.date >= t && e.date <= end && catalog.recipes.has(e.recipeId))
-      .sort((a, b) => a.date.localeCompare(b.date) || Number(b.slot === "dinner") - Number(a.slot === "dinner"));
-    const tonight = dinners.find((e) => e.date === t && e.slot === "dinner");
-    if (!tonight) return null;
-    const seen = new Set([tonight.recipeId]);
-    const next: Recipe[] = [];
-    for (const e of dinners)
-      if (e.slot === "dinner" && e.date > t && !seen.has(e.recipeId) && next.length < 2) {
-        seen.add(e.recipeId);
-        next.push(catalog.recipes.get(e.recipeId)!);
-      }
-    return { tonight: catalog.recipes.get(tonight.recipeId)!, next };
+      .filter((e) => e.date >= t && e.date <= end && e.slot === "dinner" && catalog.recipes.has(e.recipeId))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    const seen = new Set<string>();
+    const out: { label: string; recipe: Recipe }[] = [];
+    for (const e of dinners) {
+      if (seen.has(e.recipeId) || out.length >= 3) continue;
+      seen.add(e.recipeId);
+      out.push({ label: e.date === t ? "Tonight" : dayName(e.date, "long"), recipe: catalog.recipes.get(e.recipeId)! });
+    }
+    return out;
   }, [data.plan, catalog]);
 
   const recipes = useMemo(() => {
@@ -104,142 +114,212 @@ export function RecipesView({ open }: { open: Open }) {
     return prices.length ? prices.reduce((sum, price) => sum + price, 0) / prices.length : null;
   }, [summaries]);
 
-  let cardIndex = 0;
-  const card = (r: Recipe, eyebrow?: string) => {
+  /** One facts line: calories a serving, then the cost of a serving, or a status in words in its place. */
+  const factsFor = (r: Recipe) => {
     const s = summaries.get(r.id)!;
     const n = nutrition.get(r.id)!;
+    const cal = kcal((n.perServing ?? n.total).kcal);
     const state = editState(data.recipeEdits, seedRecipeIds, r.id);
-    const bg = eyebrow ? "var(--pink)" : CARD_COLOURS[cardIndex++ % CARD_COLOURS.length];
-    return (
-      <li key={r.id} className={`rl-card${bg === "var(--olive)" ? " on-dark" : ""}${eyebrow ? " rl-feature" : ""}`} style={{ background: bg }}>
-        <button className="rl-open" onClick={() => open.recipe(r.id)}>
-          {eyebrow && <span className="rl-eyebrow">{eyebrow}</span>}
-          <span className="rl-name">{r.name}</span>
-          <span className="rl-meta">
-            <span>{kcal((n.perServing ?? n.total).kcal)}</span>
-            <ReviewBadge recipeId={r.id} />
-            <span className="num">{randTotal(s.perMake)}</span>
-          </span>
-          <span className="rl-flags">
-            {state && <span className={`badge badge-${state}`}>{state === "new" ? "Yours" : "Edited"}</span>}
-            {s.substitutes > 0 && <span className="flag flag-warn">{s.substitutes} substitute{s.substitutes > 1 ? "s" : ""}</span>}
-            {s.missing > 0 && <span className="flag flag-bad">{s.missing} not at Woolies</span>}
-            {s.problems > 0 && <span className="flag flag-bad">{s.problems} not costed</span>}
-          </span>
-          <span className={`rl-dish${clashes(r.id, bg) ? " has-ring" : ""}`} aria-hidden="true">
-            <Thumb recipe={r} />
-          </span>
-        </button>
-        <span className="rl-tools">
-          <button className="rl-tool" onClick={() => open.addToPlan(r.id)} aria-label={`Add ${r.name} to the week`} title="Add to the week">
-            <Icon name="plus" size={18} />
-          </button>
-        </span>
-      </li>
-    );
+    const review = reviews.enabled ? reviews.summaries.get(r.id) : undefined;
+    let second: string;
+    // When sorted by a figure, the row shows that figure so the order makes sense.
+    if (sort === "reviews" && review) second = `${formatStars(review.average)} stars`;
+    else if ((sort === "cheap" || sort === "dear") && s.perMake != null) second = `${randTotal(s.perMake)} a make`;
+    else if (sort === "shop" && s.shop != null) second = `${randTotal(s.shop)} to shop for`;
+    else if (sort === "protein") second = `${Math.round((n.perServing ?? n.total).protein)} g protein`;
+    else if (state) second = state === "new" ? "Yours" : "Edited";
+    else if (s.substitutes > 0) second = `${s.substitutes} substitute${s.substitutes > 1 ? "s" : ""}`;
+    else if (s.missing > 0 || s.problems > 0 || s.perMake == null) second = "not fully priced";
+    else second = r.servings ? `${randTotal(s.perMake / r.servings)} a serving` : `${randTotal(s.perMake)} a make`;
+    return `${cal} · ${second}`;
   };
-  const showUpNext = wide && upNext && !query.trim() && category === "All";
+
+  const row = (r: Recipe) => (
+    <li key={r.id} className="rl-row">
+      <button className="rl-row-open" onClick={() => open.recipe(r.id)}>
+        <span className="rl-row-pic" aria-hidden="true">
+          <Dish recipe={r} />
+        </span>
+        <span className="rl-row-text">
+          <span className="rl-row-name">{r.name}</span>
+          <span className="rl-row-facts">{factsFor(r)}</span>
+        </span>
+      </button>
+      <button className="rl-row-add" onClick={() => open.addToPlan(r.id)} aria-label={`Add ${r.name} to the week`} title="Add to the week">
+        <Icon name="plus" size={20} />
+      </button>
+    </li>
+  );
+
+  const sortName = SORTS.find((x) => x.id === sort)!;
+  const sortOptions = SORTS.filter((x) => x.id !== "reviews" || reviews.enabled).map((x) => (
+    <option key={x.id} value={x.id}>
+      {x.label}
+    </option>
+  ));
+  const search = (
+    <label className="rl-search">
+      <Icon name="search" />
+      <span className="sr-only">Search recipes or ingredients</span>
+      <input
+        id="recipe-search"
+        type="search"
+        placeholder={wide ? "Search recipes" : "Search, or type what you have"}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+    </label>
+  );
+  const categories = ["All", ...catalog.categories];
+  const countOf = (c: string) => (c === "All" ? catalog.recipeList.length : (counts.get(c) ?? 0));
+
+  const removedLink = canEditBook && removed.length > 0 && (
+    <details className="removed-recipes rl-removed">
+      <summary>Removed recipes ({removed.length})</summary>
+      <ul>
+        {removed.map((r) => (
+          <li key={r.id}>
+            <span>{r.name}</span>
+            <button className="cb-btn cb-btn-in-block" onClick={() => (actions.resetRecipe(r.id), open.notify(`Restored ${r.name}`))}>
+              Restore
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+
+  const blocks =
+    recipes.length === 0 ? (
+      <Empty
+        title="No recipes match"
+        colour="sky"
+        action={
+          <Button kind="in-block" onClick={() => (setQuery(""), setCategory("All"))}>
+            Clear filters
+          </Button>
+        }
+      >
+        Nothing matches “{query}”{category !== "All" ? ` in ${category}` : ""}. Try another word, or clear the filters.
+      </Empty>
+    ) : sort !== "name" ? (
+      <section className="cb-block cb-pink rl-block" aria-labelledby="rl-sorted">
+        <div className="rl-block-head">
+          <h2 id="rl-sorted">
+            {category === "All" ? "All recipes" : category}, {sortName.order}
+          </h2>
+          <span>{plural(recipes.length)}</span>
+        </div>
+        <ul className="rl-rows">{recipes.map(row)}</ul>
+      </section>
+    ) : (
+      groups.map((g, i) => (
+        <section key={g.category} className={`cb-block ${BLOCK_COLOURS[i % BLOCK_COLOURS.length]} rl-block`} aria-labelledby={`cat-${i}`}>
+          <div className="rl-block-head">
+            <h2 id={`cat-${i}`}>{g.category}</h2>
+            <span>{plural(g.recipes.length)}</span>
+          </div>
+          <ul className="rl-rows">{g.recipes.map(row)}</ul>
+        </section>
+      ))
+    );
+
+  const lede = (
+    <p className="rl-lede">
+      Average cost per make for recipes with full {STORE_NAMES[catalog.store ?? "woolworths"]} prices <strong className="num">{randTotal(avg)}</strong>.
+    </p>
+  );
+
+  const showUpNext = wide && upNext.length > 0 && !query.trim() && category === "All";
 
   return (
-    <section className="view rl">
+    <section className={`view rl rl-list${wide ? " is-wide" : ""}`}>
       <div className="rl-head">
         <h1>Recipes</h1>
-        {canAddRecipes && (
-          <button className="rl-new" onClick={() => open.editRecipe("new")} aria-label="Add a recipe" title="Add a recipe">
-            <Icon name="plus" size={26} />
-            <span className="rl-new-label">Add a recipe</span>
-          </button>
-        )}
-      </div>
-      <p className="rl-lede">
-        {catalog.recipeList.length} recipes. Average cost per make for recipes with full {STORE_NAMES[catalog.store ?? "woolworths"]} prices{" "}
-        <strong className="num">{randTotal(avg)}</strong>.
-      </p>
-
-      <div className="rl-filters">
-        <label className="rl-search">
-          <Icon name="search" />
-          <span className="sr-only">Search recipes or ingredients</span>
-          <input
-            id="recipe-search"
-            type="search"
-            placeholder="What have you got?"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-  
-        <div className="rl-chips" role="group" aria-label="Category">
-          {["All", ...catalog.categories].map((c) => (
-            <button key={c} className="cb-pill" aria-pressed={category === c} onClick={() => setCategory(c)}>
-              {c}
-              <span className="rl-count">{c === "All" ? catalog.recipeList.length : (counts.get(c) ?? 0)}</span>
-            </button>
+        {canAddRecipes &&
+          (wide ? (
+            <Button kind="main" className="rl-new-wide" onClick={() => open.editRecipe("new")}>
+              <Icon name="plus" size={18} /> Add a recipe
+            </Button>
+          ) : (
+            <RoundButton icon="plus" label="Add a recipe" onClick={() => open.editRecipe("new")} />
           ))}
       </div>
-      <label className="rl-sort">
-        <span>Sort</span>
-        <select id="recipe-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-          <option value="name">A–Z</option>
-          <option value="cheap">Cost per make: low to high</option>
-          <option value="dear">Cost per make: high to low</option>
-          <option value="shop">Shop-from-scratch: low to high</option>
-          <option value="kcal">Calories per serving: low to high</option>
-          <option value="protein">Protein per serving: high to low</option>
-          {reviews.enabled && <option value="reviews">Best reviewed first</option>}
-        </select>
-      </label>
-      </div>
 
-      {showUpNext && (
-        <ul className={`rl-grid rl-upnext${upNext.next.length === 0 ? " solo" : ""}`} aria-label="Coming up this week">
-          {card(upNext.tonight, "On tonight")}
-          {upNext.next.map((r) => card(r))}
-        </ul>
-      )}
-
-      {recipes.length === 0 ? (
-        <div className="rl-empty">
-          <p>No recipes match “{query}”.</p>
-          <button className="cb-pill on" onClick={() => (setQuery(""), setCategory("All"))}>
-            Clear filters
-          </button>
+      {wide ? (
+        <div className="rl-layout">
+          <aside className="rl-side">
+            {search}
+            <nav className="rl-cats" aria-label="Category">
+              {categories.map((c) => (
+                <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}>
+                  <span>{c}</span>
+                  <span>{countOf(c)}</span>
+                </button>
+              ))}
+            </nav>
+            <label className="rl-sort-wide">
+              Sort
+              <span className="rl-select">
+                <select id="recipe-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                  {sortOptions}
+                </select>
+                <Icon name="chevronDown" size={18} />
+              </span>
+            </label>
+            {removedLink}
+          </aside>
+          <div className="rl-main">
+            {showUpNext && (
+              <section className="cb-block cb-olive rl-block rl-upnext" aria-labelledby="rl-upnext">
+                <div className="rl-block-head">
+                  <h2 id="rl-upnext">Coming up this week</h2>
+                </div>
+                <ul className="rl-rows rl-upnext-rows">
+                  {upNext.map(({ label, recipe }) => (
+                    <li key={recipe.id} className="rl-row">
+                      <button className="rl-row-open" onClick={() => open.recipe(recipe.id)}>
+                        <span className="rl-row-pic" aria-hidden="true">
+                          <Dish recipe={recipe} />
+                        </span>
+                        <span className="rl-row-text">
+                          <span className="rl-row-day">{label}</span>
+                          <span className="rl-row-name">{recipe.name}</span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {blocks}
+            {lede}
+          </div>
         </div>
       ) : (
-        <div className="recipe-groups">
-          {groups.map((g) => (
-            <section key={g.category} className="rl-group" aria-labelledby={`cat-${g.category}`}>
-              <h2 className="rl-group-title" id={`cat-${g.category}`}>
-                {g.category}
-                <span className="rl-count">{g.recipes.length}</span>
-              </h2>
-              <ul className="rl-grid">
-                {g.recipes.map((r) => card(r))}
-              </ul>
-            </section>
-          ))}
-        </div>
-      )}
-
-      {canEditBook && removed.length > 0 && (
-        <details className="removed-recipes">
-          <summary>
-            Removed recipes <span className="chip-count">{removed.length}</span>
-          </summary>
-          <ul>
-            {removed.map((r) => (
-              <li key={r.id}>
-                <span>{r.name}</span>
-                <button
-                  className="btn btn-small"
-                  onClick={() => (actions.resetRecipe(r.id), open.notify(`Restored ${r.name}`))}
-                >
-                  Restore
-                </button>
-              </li>
+        <>
+          {search}
+          <div className="rl-chips" role="group" aria-label="Category">
+            {categories.map((c) => (
+              <button key={c} className="cb-pill" aria-pressed={category === c} onClick={() => setCategory(c)}>
+                {c}
+              </button>
             ))}
-          </ul>
-        </details>
+          </div>
+          <div className="rl-countline">
+            <span>{plural(recipes.length)}</span>
+            <label className="rl-sort-quiet">
+              <span className="sr-only">Sort</span>
+              <select id="recipe-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+                {sortOptions}
+              </select>
+              <Icon name="chevronDown" size={18} />
+            </label>
+          </div>
+          {blocks}
+          {lede}
+          {removedLink}
+        </>
       )}
     </section>
   );
