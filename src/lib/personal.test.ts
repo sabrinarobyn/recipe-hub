@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { connectSupabase } from "./supabase";
 import { buildShoppingList } from "./costing";
 import { buildCatalog } from "./store";
-import { buildPantry, cookMeal, correctPantry, pantryAmount, tickGot, untickGot, weekNetting } from "./kitchen";
+import { buildPantry, cookMeal, correctPantry, pantryAmount, tickGot, uncookMeal, untickGot, weekNetting } from "./kitchen";
 import { mergePersonal, personalStore } from "./personal";
 import { expect, test, vi } from "vitest";
 import { connectRemote, emptyUserData, pickPersonal, type Personal } from "./storage";
@@ -70,16 +70,20 @@ test("switching shops while connecting neither resurrects cached meals nor drops
   expect(mergePersonal(cached, local, account)).toEqual({ ...account, settings: { priceBasis: "regular", store: "checkers" } });
 });
 
-test("a rescaled Cooked meal stays after the later correction on reload", async () => {
+test("a rescaled Cooked meal stays before the later correction on reload", async () => {
   const dinner = { ...meal, recipeId: "5-veg-mince-freezer-base" };
   const catalog = buildCatalog(emptyUserData());
   const pantry = correctPantry(cookMeal([], dinner, catalog, meal.date), "baby_marrows", 400, meal.date);
   const client = account({ ...pickPersonal(emptyUserData()), plan: [dinner], pantry })();
   const data = (await client.loadPersonal())!;
   const twice = { ...dinner, batches: 2 };
-  await client.savePersonal({ ...data, plan: [twice], pantry: cookMeal(data.pantry, twice, catalog, meal.date) });
+  const resized = cookMeal(data.pantry, twice, catalog, "2026-12-16");
+  expect(pantryAmount(buildPantry(resized), "baby_marrows")).toBe(400);
+  await client.savePersonal({ ...data, plan: [twice], pantry: resized });
   const saved = (await client.loadPersonal())!;
-  expect(buildPantry(saved.pantry).has("baby_marrows")).toBe(false);
+  expect(saved.pantry.at(-1)?.kind).toBe("correction");
+  expect(saved.pantry[0]).toMatchObject({ kind: "cooked", at: meal.date });
+  expect(pantryAmount(buildPantry(saved.pantry), "baby_marrows")).toBe(400);
 });
 
 function account(initial: Personal) {
@@ -210,4 +214,31 @@ test.each([false, true])("duplicate top-ups preserve later Corrections (correcte
   expect(result.lists[week].got).toEqual([key]);
   expect.soft(pantryAmount(buildPantry(result.pantry), key)).toBe(corrected ? 100 : 385);
   expect.soft(pantryAmount(buildPantry(untickGot(result.pantry, week, key)), key)).toBe(corrected ? 100 : 35);
+});
+
+test.each([true, false])("resizing preserves a concurrent stocktake (resize first: %s)", async (resizeFirst) => {
+  const dinner = { ...meal, recipeId: "5-veg-mince-freezer-base" };
+  const catalog = buildCatalog(emptyUserData());
+  const pantry = cookMeal([], dinner, catalog, meal.date);
+  const client = account({ ...pickPersonal(emptyUserData()), plan: [dinner], pantry });
+  const phone = client(), laptop = client();
+  const p = (await phone.loadPersonal())!, l = (await laptop.loadPersonal())!;
+  const twice = { ...dinner, batches: 2 };
+  const resize = () => phone.savePersonal({ ...p, plan: [twice], pantry: cookMeal(p.pantry, twice, catalog, "2026-12-16") });
+  const correct = () => laptop.savePersonal({ ...l, pantry: correctPantry(l.pantry, "baby_marrows", 500, "2026-12-15") });
+  for (const save of resizeFirst ? [resize, correct] : [correct, resize]) await save();
+  const result = (await client().loadPersonal())!;
+  expect(result.pantry).toContainEqual(expect.objectContaining({ kind: "cooked", at: meal.date, productKey: "baby_marrows", amount: 630 }));
+  expect(pantryAmount(buildPantry(result.pantry), "baby_marrows")).toBe(500);
+});
+
+test("explicitly undoing and cooking again uses the new date after the correction", () => {
+  const dinner = { ...meal, recipeId: "5-veg-mince-freezer-base" };
+  const catalog = buildCatalog(emptyUserData());
+  const pantry = correctPantry(cookMeal([], dinner, catalog, meal.date), "baby_marrows", 500, "2026-12-15");
+  const base = { ...pickPersonal(emptyUserData()), plan: [dinner], pantry };
+  const fresh = cookMeal(uncookMeal(pantry, dinner.id), dinner, catalog, "2026-12-16");
+  const saved = mergePersonal(base, { ...base, pantry: fresh }, base);
+  expect(saved.pantry).toEqual(fresh);
+  expect(pantryAmount(buildPantry(saved.pantry), "baby_marrows")).toBe(185);
 });

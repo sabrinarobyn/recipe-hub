@@ -9,7 +9,9 @@ runs `scripts/update-prices.ts`. It:
    Checkers equivalent (match *Same* or *Similar*), the Checkers product page. One page at a time,
    three seconds apart, about 20 minutes for the whole catalogue.
 3. Reads the shelf price and, if the item is on promotion, the regular price.
-4. Compares with the catalogue:
+4. Reads the catalogue again and skips products whose listing or pack changed during the check.
+   It compares prices against the latest catalogue values. If the catalogue changes again before
+   saving, the job stops so an Editor's changes survive. Rerun the job to check against those edits.
    - **Same price**: nothing changes (the **Checked** date stays as it was).
    - **Changed by 30% or less**: saved straight into the catalogue with today's date, so every
      recipe, plan and shopping list updates.
@@ -18,9 +20,9 @@ runs `scripts/update-prices.ts`. It:
      the store link and **Accept** (saves the price) or **Dismiss** (the job won't hold that same
      price again). Big jumps are more often a misread page or a store swapping the product behind a
      link than a real price change.
-5. Writes a summary (updated, held, couldn't read) to the run's page on GitHub. If more than half the
-   Woolworths pages can't be read, the run fails and GitHub emails the repository owner: the store has probably
-   blocked the job or changed its pages, and `src/lib/priceCheck.ts` needs updating.
+5. Reports attempted, successful and skipped pages per store on GitHub, alongside updated and
+   held prices. Three consecutive store refusals stop that store's checks. The run fails if
+   Woolworths reaches that cutoff or fewer than half of its eligible pages can be read.
 
 New Products are not found automatically: add them with **Prices → Add product** (or while writing a
 Recipe) and paste the store link. From the next morning the job keeps their price up to date.

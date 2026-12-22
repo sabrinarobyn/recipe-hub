@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { priceLink } from "../lib/priceCheck";
 import { today } from "../lib/dates";
 import { ingredientDrawingFor } from "../lib/drawings";
 import { rand, shortDate } from "../lib/format";
@@ -30,7 +31,10 @@ export function useHeldPrices(notify: (message: string) => void) {
     };
   }, [account, canEditBook]);
 
-  const shown = canEditBook ? held.filter((h) => catalog.products.has(h.product_key)) : [];
+  const shown = canEditBook ? held.filter((h) => {
+    const product = catalog.products.get(h.product_key);
+    return product && priceLink(product, h.store) === h.link;
+  }) : [];
 
   const resolve = async (h: HeldPrice, accept: boolean) => {
     const id = heldId(h);

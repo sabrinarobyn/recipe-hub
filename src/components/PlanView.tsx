@@ -153,7 +153,7 @@ export function PlanView({ open, week, setWeek }: { open: Open; week: string; se
               <Icon name="copy" /> Copy last week ({lastWeek.length})
             </button>
           )}
-          {entries.length > 0 && <ConfirmButton onConfirm={clearWeek}>Clear week</ConfirmButton>}
+          {entries.length > 0 && <ConfirmButton key={week} onConfirm={clearWeek}>Clear week</ConfirmButton>}
         </div>
       </div>
   );

@@ -1,3 +1,4 @@
+import { validId } from "./validation";
 /** R 1 234.50 */
 export function rand(n: number | null | undefined): string {
   if (n == null || Number.isNaN(n)) return "–";
@@ -43,5 +44,6 @@ export function uid(): string {
 }
 
 export function slugify(text: string): string {
-  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return slug && !validId(slug) ? slug + "-1" : slug;
 }

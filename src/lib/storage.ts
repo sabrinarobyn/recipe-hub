@@ -78,7 +78,11 @@ export function saveLocal(data: UserData, part: "book" | "personal" | "both" = "
     }
     // A tab may still be displaying the other half from before a restore.
     const keep = previous && part !== "both" ? (part === "book" ? pickPersonal(previous) : pickBook(previous)) : {};
-    localStorage.setItem(key, JSON.stringify({ ...data, ...keep, cacheOwner: owner ?? undefined }));
+    const next = { ...data, ...keep, cacheOwner: owner ?? undefined };
+    if (!validData(next)) return false;
+    const json = JSON.stringify(next);
+    if (!normalize(JSON.parse(json))) return false;
+    localStorage.setItem(key, json);
     return true;
   } catch {
     return false; // Storage full or blocked. Ordinary edits still work in memory.
@@ -135,7 +139,7 @@ export function mergeLocalBook(before: Book, local: Book, stored: Book): Book {
   function edits<T>(previous: Record<string, T>, current: Record<string, T>, latest: Record<string, T>) {
     const result = { ...latest };
     for (const key of new Set([...Object.keys(previous), ...Object.keys(current)])) {
-      if (previous[key] === current[key]) continue;
+      if (previous[key] === current[key] || stableStringify(previous[key]) === stableStringify(current[key])) continue;
       if (key in current) result[key] = current[key];
       else delete result[key];
     }
@@ -227,7 +231,9 @@ export interface RemoteStore {
   canAddRecipes?: boolean;
   isOwner: boolean;
   loadBook(): Promise<Book | null>;
-  saveBook(b: Book): Promise<void>;
+  saveBook(b: Book, before?: Book): Promise<void>;
+  /** Hide Member-added products omitted by an explicit replacement. */
+  prepareReplacement?(b: Book): Book;
   /** Live updates to the book from other devices and people. */
   onBook(cb: (b: Book) => void): () => void;
   loadPersonal(): Promise<Personal | null>;
