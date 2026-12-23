@@ -29,6 +29,8 @@ a researched Checkers equivalent (checkers.co.za, 8 October 2026) so you can com
   each ingredient to a Woolworths product and amount; the editor suggests products and guesses
   amounts from the text (e.g. "500 g spinach" or "2 eggs"). A recipe can use another recipe as an
   ingredient, the way the mince dishes use one batch of *5 Veg Mince*.
+- **Recipes by email**: on the Supabase site, Members can email a recipe (text, a link or a photo) to
+  the address on **Add a recipe**, and a scheduled Claude task adds it (`docs/recipes-by-email.md`).
 
 - **Calories and macros**: every recipe shows kcal, protein, carbs, fat and fibre per serving (and for
   the whole recipe), with a calorie-per-ingredient column. The plan shows each meal's kcal per
